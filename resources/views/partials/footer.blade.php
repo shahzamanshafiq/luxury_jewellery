@@ -4,6 +4,12 @@
             <div class="footer-brand">
                 <div class="brand">@include('partials.brand-mark')<span class="brand-name">{{ setting('store_name', 'Lax Jewellers') }}</span></div>
                 <p>{{ setting('store_tagline', 'Fine jewelry handcrafted in small batches since 1999. Recycled gold, made to last, lifetime care.') }}</p>
+                @if (\App\Support\ChromeExtension::promoEnabled())
+                    <a class="footer-ext" href="{{ route('extension.index') }}">
+                        <img src="{{ asset('media/extension/lax-extension-icon.png') }}" alt="" width="40" height="40" loading="lazy">
+                        <span><b>Chrome extension</b><small>{{ \App\Support\ChromeExtension::promoText() }}</small></span>
+                    </a>
+                @endif
             </div>
             <div>
                 <h4>Shop</h4>
@@ -21,6 +27,9 @@
                     <li><a href="{{ route('blog.index') }}">Gold information</a></li>
                     <li><a href="{{ route('news.index') }}">News</a></li>
                     <li><a href="{{ route('page.contact') }}">Contact us</a></li>
+                    @if (\App\Support\ChromeExtension::footerLinkEnabled())
+                        <li><a href="{{ route('extension.index') }}">Chrome Extension – Live Rates</a></li>
+                    @endif
                     <li><a href="{{ route('account.dashboard') }}">My account</a></li>
                     <li><a href="{{ route('account.orders') }}">Track my order</a></li>
                 </ul>

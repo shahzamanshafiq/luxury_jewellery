@@ -94,6 +94,12 @@ class RouteAuditTest extends TestCase
 
         $this->assertNotEmpty($urls);
 
+        // A price board, so the public rates feed (/api/v1/rates answers 503 by design when there is no price) is audited with data too.
+        foreach ([['gold', 438993], ['silver', 7996]] as [$metal, $buy]) {
+            \App\Models\MetalRate::create(['key' => "{$metal}_1_tola", 'metal' => $metal, 'label' => '1 Tola', 'unit' => 'tola', 'quantity' => 1, 'buy' => $buy, 'sell' => $buy - 4000, 'is_active' => true]);
+        }
+        \App\Services\LiveRates::forget();
+
         $failures = [];
 
         $hit = function (string $role, string $url) use (&$failures) {

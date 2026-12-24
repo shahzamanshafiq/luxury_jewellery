@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LAX Jewellers – Live Rates</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header class="top">
+    <img class="logo" src="icons/logo.png" alt="" width="42" height="42">
+    <div class="brand">
+      <h1>LAX Jewellers</h1>
+      <p>Live Gold &amp; Silver Rates · <abbr title="Pakistani rupees">PKR</abbr></p>
+    </div>
+  </header>
+
+  <div class="status" role="status" aria-live="polite">
+    <span id="pill" class="pill pill-wait">Loading</span>
+    <span id="updated" class="updated">Fetching the latest rates…</span>
+  </div>
+  <div id="notice" class="notice" hidden></div>
+
+  <main id="content" aria-busy="true">
+    <div id="loading" class="loading"><span class="spinner" aria-hidden="true"></span><span>Loading the latest rates…</span></div>
+
+    <div id="error" class="error" hidden>
+      <strong>Rates could not be loaded</strong>
+      <p id="error-msg"></p>
+    </div>
+
+    <div id="rates" hidden>
+      <section class="card" aria-labelledby="gold-title">
+        <div class="card-head"><h2 id="gold-title">Gold</h2><span>PKR</span></div>
+        <table class="grid">
+          <thead><tr><th scope="col">Purity</th><th scope="col">Per gram</th><th scope="col">Per tola</th></tr></thead>
+          <tbody id="gold-rows"></tbody>
+        </table>
+      </section>
+
+      <section class="card" aria-labelledby="silver-title">
+        <div class="card-head"><h2 id="silver-title">Silver</h2><span id="silver-purity">Pure silver (999)</span></div>
+        <div class="stats">
+          <div class="stat"><span class="stat-label">Per gram</span><b id="silver-gram">–</b></div>
+          <div class="stat"><span class="stat-label">Per tola</span><b id="silver-tola">–</b></div>
+        </div>
+      </section>
+
+      <section class="card" id="diamond-card" aria-labelledby="diamond-title" hidden>
+        <div class="card-head"><h2 id="diamond-title">Diamond</h2><span class="tag">Indicative · not live</span></div>
+        <p id="diamond-sub" class="muted"></p>
+        <table class="grid grid-diamond">
+          <thead id="diamond-head"></thead>
+          <tbody id="diamond-rows"></tbody>
+        </table>
+        <p id="diamond-note" class="note"></p>
+      </section>
+    </div>
+  </main>
+
+  <div class="actions">
+    <button id="refresh" class="btn btn-primary" type="button">
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+      <span id="refresh-label">Refresh Rates</span>
+    </button>
+    <a id="link-rates" class="btn btn-outline" href="https://laxjewellers.com/rates" target="_blank" rel="noopener">View All Live Rates</a>
+  </div>
+
+  <footer class="foot">
+    <a id="link-site" href="https://laxjewellers.com/" target="_blank" rel="noopener">Visit LAX Jewellers</a>
+    <span>Powered by <b>LAX Jewellers</b></span>
+  </footer>
+
+  <script src="popup.js"></script>
+</body>
+</html>

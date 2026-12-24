@@ -1,0 +1,27 @@
+{
+  "manifest_version": 3,
+  "name": "LAX Jewellers – Live Gold & Silver Rates",
+  "short_name": "LAX Live Rates",
+  "version": "1.0.0",
+  "description": "Live gold, silver and diamond rates in Pakistan (PKR) from LAX Jewellers, Islamabad: 24K, 22K, 21K and 18K per gram and per tola.",
+  "homepage_url": "https://laxjewellers.com/",
+  "minimum_chrome_version": "110",
+  "action": {
+    "default_title": "LAX Jewellers – Live Rates",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "permissions": ["storage"],
+  "host_permissions": ["https://laxjewellers.com/api/v1/*"]
+}

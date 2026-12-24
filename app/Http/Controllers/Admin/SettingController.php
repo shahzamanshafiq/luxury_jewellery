@@ -49,6 +49,14 @@ class SettingController extends Controller
             'pickup_enabled' => ['label' => 'Let customers choose pickup from the shop at checkout (the shop address is Contact & map → Address)', 'type' => 'toggle', 'default' => '1'],
             'pickup_note' => ['label' => 'Pickup note shown to the customer (optional, e.g. what to bring)', 'type' => 'text', 'default' => 'Please bring your order number when you come to collect it.'],
         ],
+        'Chrome extension' => [
+            'extension_store_url' => ['label' => 'Chrome Web Store link for the Live Rates extension (paste it once Google has approved it; until then the Install button on the Chrome Extension page shows "coming soon")', 'type' => 'text'],
+            'extension_promo_enabled' => ['label' => 'Show the Chrome extension promotion card in the footer', 'type' => 'toggle', 'default' => '1'],
+            'extension_footer_link_enabled' => ['label' => 'Show the "Chrome Extension – Live Rates" link in the footer', 'type' => 'toggle', 'default' => '1'],
+            'extension_promo_text' => ['label' => 'Footer promotion text (leave empty for the standard text)', 'type' => 'text'],
+            'extension_intro' => ['label' => 'Introduction on the Chrome Extension page (leave empty for the standard text)', 'type' => 'textarea'],
+            'extension_cta_text' => ['label' => 'Final call-to-action button text on the Chrome Extension page (leave empty for the standard text)', 'type' => 'text'],
+        ],
         'Payments' => [
             'cod_enabled' => ['label' => 'Offer cash on delivery at checkout', 'type' => 'toggle', 'default' => '1'],
             'cod_fee' => ['label' => 'Cash on delivery fee (0 for none)', 'type' => 'number'],
@@ -181,6 +189,8 @@ class SettingController extends Controller
         foreach (['google_review_url', 'facebook_url', 'tiktok_url', 'youtube_url', 'linkedin_url'] as $social) {
             $rules[$social] = ['nullable', 'url', 'max:500'];
         }
+        // The Chrome Web Store link must be a secure web address, so the Install button can never point somewhere unsafe.
+        $rules['extension_store_url'] = ['nullable', 'url', 'max:500', 'starts_with:https://'];
         $rules['whatsapp_number'] = ['nullable', 'string', 'max:30', 'regex:/^[+0-9 ()-]*$/'];
         $rules['tax_rate'][] = 'max:100';
         foreach (['offer_spend_percent', 'offer_tola_percent', 'offer_gold_bars_packaging_percent'] as $percent) {

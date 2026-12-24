@@ -308,3 +308,12 @@ footer li.footer-social .sr-only{position:absolute;width:1px;height:1px;overflow
   .cat-meta span{font-size:10.5px;letter-spacing:.14em}
   .cat-card .cat-arrow{display:none}
 }
+
+/* Footer: Chrome extension promotion card (Admin -> Settings -> Chrome extension) */
+.footer-ext{display:flex;align-items:center;gap:14px;margin-top:22px;max-width:360px;padding:12px 16px;border:1px solid var(--line-dark);border-radius:14px;background:rgba(255,255,255,.03);color:#B9C4BB;transition:border-color .25s,background .25s}
+.footer-ext img{flex:none;width:40px;height:40px;border-radius:10px}
+.footer-ext span{display:flex;flex-direction:column;gap:2px;min-width:0}
+.footer-ext b{font-weight:500;font-size:12px;letter-spacing:.22em;text-transform:uppercase;color:var(--champagne)}
+.footer-ext small{font-size:13px;line-height:1.45;color:#B9C4BB}
+.footer-ext:hover,.footer-ext:focus-visible{border-color:var(--champagne);background:rgba(195,165,114,.08)}
+@media(max-width:600px){.footer-ext{max-width:none}}

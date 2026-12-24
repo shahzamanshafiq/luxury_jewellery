@@ -11,6 +11,7 @@ use App\Http\Controllers\HomeController;
 use App\Http\Controllers\PageController;
 use App\Http\Controllers\PostController;
 use App\Http\Controllers\RatePagesController;
+use App\Http\Controllers\ChromeExtensionController;
 use App\Http\Controllers\RatesController;
 use App\Http\Controllers\SeoController;
 use App\Http\Controllers\ShopController;
@@ -52,6 +53,7 @@ Route::get('/diamond-rate', [RatePagesController::class, 'diamond'])->name('rate
 Route::get('/rates/live', [RatesController::class, 'live'])->middleware('throttle:120,1')->name('rates.live');
 Route::get('/about', [PageController::class, 'about'])->name('page.about');
 Route::get('/customer-reviews', [PageController::class, 'reviews'])->name('page.reviews');
+Route::get('/chrome-extension', [ChromeExtensionController::class, 'index'])->name('extension.index');
 Route::get('/pages/{slug}', [PageController::class, 'show'])->where('slug', '[a-z0-9\-]+')->name('page.show');
 Route::get('/contact', [PageController::class, 'contact'])->name('page.contact');
 Route::post('/contact', [PageController::class, 'submitContact'])->middleware('throttle:5,1')->name('page.contact.submit');

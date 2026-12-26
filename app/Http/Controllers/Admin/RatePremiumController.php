@@ -34,6 +34,20 @@ class RatePremiumController extends Controller
         ]);
     }
 
+    /** The phone page: the same premiums as index(), laid out for a small screen with big buttons (Admin -> Quick rates). */
+    public function quick(LiveRates $live): View
+    {
+        $rows = $live->board()->groupBy('metal');
+        $stored = MetalRate::whereIn('key', $live->board()->pluck('key'))->get()->keyBy('key');
+
+        return view('admin.quick-rates', [
+            'groups' => ['gold' => 'Gold (24K)', 'silver' => 'Silver'],
+            'rows' => $rows,
+            'stored' => $stored,
+            'on' => RatePremium::active(),
+        ]);
+    }
+
     public function update(Request $request, LiveRates $live, ProductPricing $pricing): RedirectResponse
     {
         $data = $request->validate([
@@ -115,7 +129,8 @@ class RatePremiumController extends Controller
         LiveRates::forget();
         $changed = $pricing->repriceAll();
 
-        return redirect()->route('admin.rate-premium.index')
+        // The phone page sends return=quick and comes back to itself. (A refused premium returns to the page it was sent from, with the message.)
+        return redirect()->route($request->input('return') === 'quick' ? 'admin.quick-rates' : 'admin.rate-premium.index')
             ->with('success', 'Premiums saved. The Live Rates page and '.($changed ? "$changed ".str('product price')->plural($changed) : 'every product price').' now follow them.');
     }
 }

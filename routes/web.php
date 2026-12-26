@@ -167,6 +167,7 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'admin'])->group(fun
     Route::post('diamond-rates', [Admin\DiamondRateController::class, 'update'])->name('diamond-rates.update');
     Route::get('rate-premium', [Admin\RatePremiumController::class, 'index'])->name('rate-premium.index');
     Route::post('rate-premium', [Admin\RatePremiumController::class, 'update'])->name('rate-premium.update');
+    Route::get('quick-rates', [Admin\RatePremiumController::class, 'quick'])->name('quick-rates');
         Route::get('pricing', [Admin\PricingController::class, 'index'])->name('pricing.index');
 Route::post('pricing/preview', [Admin\PricingController::class, 'preview'])->name('pricing.preview');
 Route::post('pricing/{tab}', [Admin\PricingController::class, 'update'])->name('pricing.update');

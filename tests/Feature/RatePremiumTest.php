@@ -336,6 +336,48 @@ class RatePremiumTest extends TestCase
         $this->assertFalse(RatePremium::active());
     }
 
+    // ---- the phone page (Quick rates) -------------------------------------------
+
+    public function test_the_phone_page_is_for_admins_only_and_lists_every_line_with_buy_and_sell(): void
+    {
+        $this->get('/admin/quick-rates')->assertRedirect();
+        $customer = User::create(['name' => 'C', 'email' => 'c@test.com', 'password' => 'password', 'role' => 'customer']);
+        $this->actingAs($customer)->get('/admin/quick-rates')->assertForbidden();
+
+        $html = $this->actingAs($this->admin())->get('/admin/quick-rates')->assertOk()->getContent();
+        foreach (['Quick rates', '1 Gram', '10 Gram', '1 Tola', '1 KG', 'data-live-buy="400000"', 'data-live-sell="399000"', 'name="return" value="quick"', 'quick-rates.webmanifest', 'name="sell_premium[', 'name="premium['] as $needle) {
+            $this->assertStringContainsString($needle, $html, $needle);
+        }
+        $this->assertStringContainsString('noindex', $html);
+        $this->assertFileExists(public_path('quick-rates.webmanifest'));
+        $this->assertFileExists(public_path('media/quick-rates/icon-192.png'));
+        $this->assertSame('/admin/quick-rates', json_decode(file_get_contents(public_path('quick-rates.webmanifest')), true)['start_url']);
+    }
+
+    public function test_saving_from_the_phone_page_saves_buy_and_sell_premiums_and_comes_back_to_the_phone_page(): void
+    {
+        $payload = $sellPayload = [];
+        foreach (MetalRate::all() as $rate) {
+            $payload[$rate->id] = ['type' => 'percent', 'value' => $rate->key === 'gold_1_tola' ? '2' : '0'];
+            $sellPayload[$rate->id] = ['type' => 'percent', 'value' => $rate->key === 'gold_1_tola' ? '-1' : '0'];
+        }
+        $this->actingAs($this->admin())
+            ->post('/admin/rate-premium', ['premium' => $payload, 'sell_premium' => $sellPayload, 'return' => 'quick'])
+            ->assertRedirect('/admin/quick-rates')->assertSessionHas('success');
+
+        $this->assertEquals(408000.0, $this->buy('gold_1_tola'));
+        $this->assertEquals(395010.0, $this->sell('gold_1_tola'));
+        $this->actingAs($this->admin())->get('/admin/quick-rates')->assertOk()->assertSee('Premiums saved', false);
+
+        // A refused premium sends the owner back to the page it came from with the reason.
+        $bad = $sellPayload;
+        $bad[MetalRate::where('key', 'gold_1_tola')->value('id')] = ['type' => 'percent', 'value' => '5'];
+        $this->actingAs($this->admin())->from('/admin/quick-rates')
+            ->post('/admin/rate-premium', ['premium' => $payload, 'sell_premium' => $bad, 'return' => 'quick'])
+            ->assertRedirect('/admin/quick-rates')->assertSessionHasErrors();
+        $this->assertEquals(395010.0, $this->sell('gold_1_tola'));   // unchanged
+    }
+
     // ---- the silver price (not bar) row ---------------------------------------
 
     public function test_the_migration_adds_the_silver_price_row_following_the_live_1_tola_silver_rate_and_leaves_an_existing_row_alone(): void

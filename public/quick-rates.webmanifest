@@ -1,0 +1,16 @@
+{
+  "name": "LAX Jewellers Quick Rates",
+  "short_name": "Quick rates",
+  "description": "Update the gold and silver rate premiums from your phone.",
+  "start_url": "/admin/quick-rates",
+  "scope": "/admin/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#1E2921",
+  "theme_color": "#1E2921",
+  "icons": [
+    { "src": "/media/quick-rates/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/media/quick-rates/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/media/quick-rates/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

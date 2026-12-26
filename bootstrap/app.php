@@ -18,6 +18,9 @@ return Application::configure(basePath: dirname(__DIR__))
             'rates' => \App\Http\Middleware\EnsureCanUpdateRates::class,
         ]);
 
+        // Every answer (pages, JSON and the public rates feed) carries the browser security headers.
+        $middleware->append(\App\Http\Middleware\SecurityHeaders::class);
+
         $middleware->web(append: [
             \App\Http\Middleware\EnsureNotBlocked::class,
             \App\Http\Middleware\SearchEngineVisibility::class,

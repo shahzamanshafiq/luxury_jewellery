@@ -36,4 +36,10 @@
     <Files "sw.js">
         Header set Cache-Control "no-cache"
     </Files>
+
+    # Files the web server sends by itself (images, styles, scripts, fonts) never skip the type check, and the PHP version is not shown.
+    <FilesMatch "\.(css|js|mjs|png|jpe?g|webp|gif|svg|ico|woff2?|ttf|json|webmanifest|xml|txt|map)$">
+        Header set X-Content-Type-Options "nosniff"
+    </FilesMatch>
+    Header unset X-Powered-By
 </IfModule>

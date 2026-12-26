@@ -33,7 +33,7 @@ Route::get('/search', [ShopController::class, 'search'])->name('search.index');
 Route::get('/search/suggest', [ShopController::class, 'suggest'])->middleware('throttle:60,1')->name('search.suggest');
 Route::get('/product/{product}', [ShopController::class, 'show'])->name('product.show');
 
-// /gold-jewellery, /gold-jewellery/rings, /silver-bars/1-tola … (group slugs only, so nothing else is caught)
+// /gold-jewellery, /gold-jewellery/rings, /silver-bars/1-tola â€¦ (group slugs only, so nothing else is caught)
 Route::get('/{parent}/{child?}', [ShopController::class, 'category'])
     ->where('parent', implode('|', Category::GROUP_SLUGS))
     ->where('child', '[a-z0-9-]+')
@@ -66,11 +66,11 @@ Route::post('/newsletter', [PageController::class, 'subscribe'])->middleware('th
 */
 
 Route::get('/cart', [CartController::class, 'index'])->name('cart.index');
-Route::post('/cart/add/{product}', [CartController::class, 'add'])->name('cart.add');
-Route::post('/cart/update/{line}', [CartController::class, 'update'])->name('cart.update');
-Route::post('/cart/remove/{line}', [CartController::class, 'remove'])->name('cart.remove');
-Route::post('/coupon/apply', [CartController::class, 'applyCoupon'])->name('coupon.apply');
-Route::post('/coupon/remove', [CartController::class, 'removeCoupon'])->name('coupon.remove');
+Route::post('/cart/add/{product}', [CartController::class, 'add'])->middleware('throttle:60,1')->name('cart.add');
+Route::post('/cart/update/{line}', [CartController::class, 'update'])->middleware('throttle:60,1')->name('cart.update');
+Route::post('/cart/remove/{line}', [CartController::class, 'remove'])->middleware('throttle:60,1')->name('cart.remove');
+Route::post('/coupon/apply', [CartController::class, 'applyCoupon'])->middleware('throttle:12,1')->name('coupon.apply');
+Route::post('/coupon/remove', [CartController::class, 'removeCoupon'])->middleware('throttle:30,1')->name('coupon.remove');
 
 /*
 |--------------------------------------------------------------------------

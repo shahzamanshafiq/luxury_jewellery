@@ -49,22 +49,63 @@ class RateTables
      */
     public function rawa(): ?array
     {
-        $row = $this->rates->prices()->firstWhere('key', MetalRate::RAWA_KEY);
+        $raw = $this->rawPerGram(MetalRate::RAWA_KEY);
+        if (! $raw) {
+            return null;
+        }
+
+        return [
+            'tola' => round($raw['per_gram'] * ProductPricing::gramsPerUnit('tola')),
+            'ten_gram' => round($raw['per_gram'] * 10),
+            'gram' => round($raw['per_gram']),
+            'updated_at' => $raw['updated_at'],
+        ];
+    }
+
+    /** What a board row's premium does to its live rate: final buy / live buy (1.0 = none), or null when the row is off or has no price. */
+    protected function premiumRatio(string $key): ?float
+    {
+        $row = $this->rates->board()->firstWhere('key', $key);
+        $live = (float) ($row['_live_buy'] ?? 0);
+        $final = (float) ($row[ProductPricing::RATE_COLUMN] ?? 0);
+
+        return $live > 0 && $final > 0 ? $final / $live : null;
+    }
+
+    /** Board rows of a metal at their LIVE rate (premium not added), in the shape ProductPricing::pickRate() reads. */
+    protected function liveRows(string $metal): array
+    {
+        $out = [];
+        foreach ($this->rates->board()->where('metal', strtolower($metal))->where('raw', false) as $row) {
+            $price = (float) $row['_live_buy'];
+            $grams = ProductPricing::weightInGrams((float) $row['quantity'], $row['unit']);
+            if ($price <= 0 || $grams <= 0) {
+                continue;
+            }
+            $out[] = ['per_gram' => $price / $grams, 'label' => $row['size'], 'price' => $price, 'updated_at' => $row['updated_at'] ?? null,
+                'grams' => $grams, 'key' => $row['key'], 'note' => (string) ($row['note'] ?? '')];
+        }
+
+        return $out;
+    }
+
+    /**
+     * Per-gram rate and time of a "quote of its own" board row (Rawa gold, Silver price), or null when that row is
+     * switched off, missing or has no price.
+     *
+     * @return array{per_gram: float, updated_at: ?Carbon}|null
+     */
+    protected function rawPerGram(string $key): ?array
+    {
+        $row = $this->rates->prices()->firstWhere('key', $key);
         $price = (float) ($row[ProductPricing::RATE_COLUMN] ?? 0);
         $grams = $row ? ProductPricing::weightInGrams((float) $row['quantity'], $row['unit']) : 0;
         if ($price <= 0 || $grams <= 0) {
             return null;
         }
-
-        $perGram = $price / $grams;
         $updated = $row['updated_at'] ?? null;
 
-        return [
-            'tola' => round($perGram * ProductPricing::gramsPerUnit('tola')),
-            'ten_gram' => round($perGram * 10),
-            'gram' => round($perGram),
-            'updated_at' => $updated ? Carbon::parse($updated)->timezone('Asia/Karachi') : null,
-        ];
+        return ['per_gram' => $price / $grams, 'updated_at' => $updated ? Carbon::parse($updated)->timezone('Asia/Karachi') : null];
     }
 
     /** @return array{updated_at: ?Carbon, stale: bool, source: string, rows: array<int, array>}|null  null when the board has no gold price */
@@ -90,7 +131,16 @@ class RateTables
             // One price per size, from the board row of that size (the same rates products and the cart use).
             $board = $this->pricing->rateRows('Silver');
             $f = $table['rows'][0]['factor'];
-            $table['sizes'] = array_map(fn ($s) => ['label' => $s[0], 'grams' => $s[1], 'price' => round((ProductPricing::pickRate($board, $s[1])['per_gram'] ?? 0) * $f * $s[1])], self::silverSizes());
+            // "Silver price (not bar)": the live rate of each size WITHOUT the bar premium, with the premium set on the Silver price
+            // row instead (none to begin with), so it is lower than the bar rate at every size and keeps the bulk sizes' own rates.
+            $ratio = $this->premiumRatio(MetalRate::SILVER_PRICE_KEY);
+            $live = $ratio ? $this->liveRows('Silver') : [];
+            $table['sizes'] = array_map(fn ($s) => [
+                'label' => $s[0], 'grams' => $s[1],
+                'price' => round((ProductPricing::pickRate($board, $s[1])['per_gram'] ?? 0) * $f * $s[1]),
+                'price_alt' => $ratio ? round((ProductPricing::pickRate($live, $s[1])['per_gram'] ?? 0) * $ratio * $f * $s[1]) : null,
+            ], self::silverSizes());
+            $table['has_alt'] = $ratio && collect($table['sizes'])->every(fn ($s) => ($s['price_alt'] ?? 0) > 0);
         }
 
         return $table;

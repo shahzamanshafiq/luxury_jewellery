@@ -52,15 +52,26 @@ class RatePremiumTest extends TestCase
     }
 
     /** Save premiums by board key: ['gold_1_tola' => ['percent', 2]]. Sizes not named keep premium 0. */
-    protected function premiums(array $by)
+    protected function premiums(array $by, ?array $sell = null)
     {
-        $payload = [];
+        $payload = $sellPayload = [];
         foreach (MetalRate::all() as $rate) {
             [$type, $value] = $by[$rate->key] ?? ['percent', 0];
             $payload[$rate->id] = ['type' => $type, 'value' => (string) $value];
+            if ($sell !== null) {
+                [$st, $sv] = $sell[$rate->key] ?? ['percent', 0];
+                $sellPayload[$rate->id] = ['type' => $st, 'value' => (string) $sv];
+            }
         }
 
-        return $this->actingAs($this->admin())->post('/admin/rate-premium', ['premium' => $payload]);
+        return $this->actingAs($this->admin())->post('/admin/rate-premium', ['premium' => $payload] + ($sell !== null ? ['sell_premium' => $sellPayload] : []));
+    }
+
+    protected function sell(string $key): float
+    {
+        LiveRates::forget();
+
+        return (float) app(LiveRates::class)->prices()->firstWhere('key', $key)['sell'];
     }
 
     protected function buy(string $key): float
@@ -276,6 +287,113 @@ class RatePremiumTest extends TestCase
         $this->assertSame('manual', $rawa->fresh()->pricing);
         $this->assertEquals(402500, (float) $rawa->fresh()->buy);
     }
+    // ---- the sell premium -------------------------------------------------
+
+    public function test_the_sell_rate_takes_its_own_premium_percent_or_fixed_plus_or_minus(): void
+    {
+        // Live board: gold 1 tola buy 400,000 / sell 399,000; 1 gram buy 35,000 / sell 34,000; silver 1 kg buy 600,000 / sell 599,000 (buy +1% = 606,000).
+        $this->premiums(
+            ['gold_1_tola' => ['percent', 2], 'silver_1_kg' => ['percent', 1]],
+            ['gold_1_tola' => ['percent', -1], 'gold_1_gram' => ['fixed', -500], 'silver_1_kg' => ['percent', 0.5]]
+        )->assertSessionHasNoErrors();
+
+        $this->assertEquals(408000.0, $this->buy('gold_1_tola'));     // the buy premium is unchanged by the sell premium
+        $this->assertEquals(395010.0, $this->sell('gold_1_tola'));    // 399,000 - 1%
+        $this->assertEquals(33500.0, $this->sell('gold_1_gram'));     // 34,000 - Rs 500
+        $this->assertEquals(601995.0, $this->sell('silver_1_kg'));    // 599,000 + 0.5%
+        $this->assertEquals(339000.0, $this->sell('gold_10_gram'));   // no sell premium: the plain live sell rate
+
+        // The Live Rates page and the JSON show the final sell rate, and the working is not published.
+        $this->assertStringContainsString('Rs 395,010', $this->get('/rates')->assertOk()->getContent());
+        $row = collect($this->get('/rates/live')->assertOk()->json('prices'))->firstWhere('key', 'gold_1_tola');
+        $this->assertEquals(395010, $row['sell']);
+        $this->assertArrayNotHasKey('_live_sell', $row);
+        $this->assertArrayNotHasKey('_premium_sell', $row);
+
+        // The admin page shows the live sell rate beside the final sell rate.
+        $page = $this->actingAs($this->admin())->get('/admin/rate-premium')->assertOk()->getContent();
+        $this->assertStringContainsString('data-live-sell="399000"', $page);
+        $this->assertStringContainsString('Rs 395,010', $page);
+    }
+
+    public function test_saving_only_buy_premiums_keeps_the_sell_premiums_already_saved(): void
+    {
+        $this->premiums([], ['gold_1_tola' => ['percent', -1]])->assertSessionHasNoErrors();
+        $this->assertEquals(395010.0, $this->sell('gold_1_tola'));
+
+        // An older form that sends no sell premiums at all leaves them alone.
+        $this->premiums(['gold_1_tola' => ['percent', 2]])->assertSessionHasNoErrors();
+        $this->assertEquals(395010.0, $this->sell('gold_1_tola'));
+        $this->assertEquals(408000.0, $this->buy('gold_1_tola'));
+    }
+
+    public function test_a_sell_premium_that_would_make_the_sell_rate_higher_than_the_buy_rate_or_zero_is_refused(): void
+    {
+        // 399,000 + 1% = 402,990 is above the buy rate of 400,000.
+        $this->premiums([], ['gold_1_tola' => ['percent', 1]])->assertSessionHasErrors('sell_premium.'.MetalRate::where('key', 'gold_1_tola')->value('id').'.value');
+        $this->premiums([], ['gold_1_tola' => ['percent', -100]])->assertSessionHasErrors();
+        $this->premiums([], ['silver_1_tola' => ['fixed', -7000]])->assertSessionHasErrors();   // sell 7,000 - 7,000 = 0
+        $this->assertFalse(RatePremium::active());
+    }
+
+    // ---- the silver price (not bar) row ---------------------------------------
+
+    public function test_the_migration_adds_the_silver_price_row_following_the_live_1_tola_silver_rate_and_leaves_an_existing_row_alone(): void
+    {
+        MetalRate::where('key', 'silver_1_tola')->update(['pricing' => 'auto', 'buy_margin' => 4.9, 'sell_margin' => 4.6]);
+        $migration = require base_path('database/migrations/2026_12_29_000001_add_sell_premium_and_silver_price_row.php');
+
+        $migration->up();
+        $row = MetalRate::where('key', MetalRate::SILVER_PRICE_KEY)->firstOrFail();
+        $this->assertTrue($row->is_active);
+        $this->assertSame('silver', $row->metal);
+        $this->assertSame('Silver price (not bar)', $row->note);
+        $this->assertSame('auto', $row->pricing);
+        $this->assertEquals(4.9, $row->buy_margin);
+        $this->assertEquals(0, $row->premium_value);
+        $this->assertEquals(0, $row->sell_premium_value);
+
+        // Edited by the owner: a second run changes nothing and adds no second row.
+        $row->update(['pricing' => 'manual', 'buy' => 7000]);
+        $migration->up();
+        $this->assertSame(1, MetalRate::where('key', MetalRate::SILVER_PRICE_KEY)->count());
+        $this->assertEquals(7000, (float) $row->fresh()->buy);
+    }
+
+    public function test_silver_price_is_lower_than_the_bar_rate_shows_on_the_silver_page_and_the_live_board_and_never_prices_products(): void
+    {
+        // Silver bars carry a 5% premium; the silver price row starts with none, so it sits lower than the bar rate.
+        $migration = require base_path('database/migrations/2026_12_29_000001_add_sell_premium_and_silver_price_row.php');
+        $migration->up();
+        LiveRates::forget();
+        $this->premiums(['silver_1_tola' => ['percent', 5], 'silver_1_kg' => ['percent', 5]])->assertSessionHasNoErrors();
+
+        $this->assertEquals(8400.0, $this->buy('silver_1_tola'));                    // 8,000 + 5%
+        $this->assertEquals(8000.0, $this->buy(MetalRate::SILVER_PRICE_KEY));        // the plain live rate: lower
+        $this->assertEquals(8400.0, (float) app(LiveRates::class)->headline('silver')['buy']);   // never the rate products use
+        $this->assertTrue((bool) app(LiveRates::class)->prices()->firstWhere('key', MetalRate::SILVER_PRICE_KEY)['raw']);
+
+        $silver = $this->get('/silver-rate')->assertOk()->getContent();
+        $this->assertStringContainsString('Silver price (not bar)', $silver);
+        $this->assertStringContainsString('Bar rate', $silver);
+        $this->assertStringContainsString('class="rp-col-alt"', $silver);
+        // Every size is lower than its bar rate: the 1 tola bar is Rs 8,400 (8,000 + 5%) and the 1 kg bar Rs 630,000; the plain live rates are 8,000 and 600,000.
+        $this->assertStringContainsString('Rs 8,400', $silver);
+        $this->assertStringContainsString('Rs 8,000', $silver);
+        $this->assertStringContainsString('Rs 630,000', $silver);
+        $this->assertStringContainsString('Rs 600,000', $silver);
+
+        $live = $this->get('/rates')->assertOk()->getContent();
+        $this->assertStringContainsString('data-row="'.MetalRate::SILVER_PRICE_KEY.'"', $live);
+        $this->assertStringContainsString('Silver price (not bar)', $live);
+
+        // It has its own premium lines (buy and sell) on this page, like Rawa.
+        $page = $this->actingAs($this->admin())->get('/admin/rate-premium')->assertOk()->getContent();
+        $this->assertStringContainsString('Silver price (not bar)', $page);
+        $this->premiums(['silver_1_tola' => ['percent', 5], MetalRate::SILVER_PRICE_KEY => ['percent', -2]])->assertSessionHasNoErrors();
+        $this->assertEquals(7840.0, $this->buy(MetalRate::SILVER_PRICE_KEY));        // 8,000 - 2%
+    }
+
     public function test_orders_already_placed_keep_their_price_when_premiums_change(): void
     {
         $bar = $this->bar('1-tola', 1, 'tola');

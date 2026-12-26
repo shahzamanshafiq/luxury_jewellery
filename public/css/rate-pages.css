@@ -46,6 +46,9 @@
 @media (max-width:640px){.rp-table tr.is-rawa th{font-size:14px;line-height:1.2}.rp-board .rp-table-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch}}
 .rp-table-sizes td{font-size:clamp(19px,2.2vw,26px)}
 .rp-table-sizes th:first-child{width:46%}
+.rp-table-sizes .rp-col-alt{background:linear-gradient(90deg,rgba(195,165,114,.2),rgba(195,165,114,.08));box-shadow:inset 3px 0 0 var(--champagne,#c3a572)}
+.rp-table-sizes thead .rp-col-alt{color:var(--forest)}
+.rp-table-sizes:has(.rp-col-alt) th:first-child{width:34%}
 .rp-foot{margin-top:16px;font-size:13px;color:var(--moss);line-height:1.7}
 .rp-empty{padding:28px;border:1px dashed var(--line);border-radius:16px;color:var(--moss)}
 .rp-empty a,.rp-foot a,.rp-article a{text-decoration:underline;text-decoration-color:var(--champagne);text-underline-offset:3px}

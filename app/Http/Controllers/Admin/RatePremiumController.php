@@ -40,39 +40,74 @@ class RatePremiumController extends Controller
             'premium' => ['array'],
             'premium.*.type' => ['required', Rule::in(array_keys(RatePremium::TYPES))],
             'premium.*.value' => ['required', 'numeric', 'between:-100000000,100000000'],
+            // The sell premium is optional per line: a line without one keeps the sell premium it already has.
+            'sell_premium' => ['array'],
+            'sell_premium.*.type' => ['required', Rule::in(array_keys(RatePremium::TYPES))],
+            'sell_premium.*.value' => ['required', 'numeric', 'between:-100000000,100000000'],
         ], [
-            'premium.*.value.required' => 'Enter a premium for every size (0 for none).',
+            'premium.*.value.required' => 'Enter a buy premium for every size (0 for none).',
             'premium.*.value.numeric' => 'A premium must be a number.',
+            'sell_premium.*.value.required' => 'Enter a sell premium for every size (0 for none).',
+            'sell_premium.*.value.numeric' => 'A premium must be a number.',
         ]);
 
-        $rates = MetalRate::whereIn('id', array_keys($data['premium'] ?? []))->get()->keyBy('id');
+        $ids = array_unique(array_merge(array_keys($data['premium'] ?? []), array_keys($data['sell_premium'] ?? [])));
+        $rates = MetalRate::whereIn('id', $ids)->get()->keyBy('id');
         $board = $live->board()->keyBy('key');
         $errors = [];
 
-        foreach ($data['premium'] ?? [] as $id => $p) {
+        foreach ($ids as $id) {
             $rate = $rates->get($id);
             if (! $rate) {
                 continue;
             }
-            $type = $p['type'];
-            $value = (float) $p['value'];
-            $base = (float) ($board[$rate->key]['_live_buy'] ?? $rate->buy);
+            $baseBuy = (float) ($board[$rate->key]['_live_buy'] ?? $rate->buy);
+            $baseSell = (float) ($board[$rate->key]['_live_sell'] ?? $rate->sell);
 
-            if ($type === 'percent' && ($value <= -100 || $value > 1000)) {
-                $errors["premium.$id.value"] = 'A percentage must be more than -100% and no more than 1000%.';
-            } elseif ($type === 'fixed' && $base + $value <= 0) {
-                $errors["premium.$id.value"] = 'That would make the rate zero or less. Today the live rate for '.$rate->label.' is Rs. '.number_format($base).'.';
+            $b = $data['premium'][$id] ?? ['type' => $rate->premium_type ?: 'percent', 'value' => $rate->premium_value];
+            $s = $data['sell_premium'][$id] ?? ['type' => $rate->sell_premium_type ?: 'percent', 'value' => $rate->sell_premium_value];
+
+            foreach (['premium' => [$b, $baseBuy, 'buy'], 'sell_premium' => [$s, $baseSell, 'sell']] as $field => [$p, $base, $side]) {
+                if (! isset($data[$field][$id])) {
+                    continue;
+                }
+                $value = (float) $p['value'];
+                if ($p['type'] === 'percent' && ($value <= -100 || $value > 1000)) {
+                    $errors["$field.$id.value"] = 'A percentage must be more than -100% and no more than 1000%.';
+                } elseif ($p['type'] === 'fixed' && $base + $value <= 0) {
+                    $errors["$field.$id.value"] = 'That would make the '.$side.' rate zero or less. Today the live '.$side.' rate for '.$rate->label.' is Rs. '.number_format($base).'.';
+                }
+            }
+
+            // The shop must never pay more than it charges. Checked when the sell premium of a line is being changed, so a line
+            // already saved (for example with a larger minus on the buy side) never stops an unrelated save.
+            $sellChanged = isset($data['sell_premium'][$id])
+                && ($s['type'] !== ($rate->sell_premium_type ?: 'percent') || abs((float) $s['value'] - (float) $rate->sell_premium_value) > 1e-9);
+            if ($sellChanged && ! isset($errors["premium.$id.value"]) && ! isset($errors["sell_premium.$id.value"])) {
+                $finalBuy = RatePremium::apply($baseBuy, $b['type'], (float) $b['value']);
+                $finalSell = RatePremium::apply($baseSell, $s['type'], (float) $s['value']);
+                if ($finalSell > $finalBuy) {
+                    $errors['sell_premium.'.$id.'.value'] = 'The sell rate would be Rs. '.number_format($finalSell).' for '.$rate->label.', above the buy rate of Rs. '.number_format($finalBuy).'. You would pay more than you charge.';
+                }
             }
         }
         if ($errors) {
             throw ValidationException::withMessages($errors);
         }
 
-        foreach ($data['premium'] ?? [] as $id => $p) {
+        foreach ($ids as $id) {
             $rate = $rates->get($id);
-            if ($rate) {
-                $rate->forceFill(['premium_type' => $p['type'], 'premium_value' => (float) $p['value']])->save();
+            if (! $rate) {
+                continue;
             }
+            $fill = [];
+            if (isset($data['premium'][$id])) {
+                $fill += ['premium_type' => $data['premium'][$id]['type'], 'premium_value' => (float) $data['premium'][$id]['value']];
+            }
+            if (isset($data['sell_premium'][$id])) {
+                $fill += ['sell_premium_type' => $data['sell_premium'][$id]['type'], 'sell_premium_value' => (float) $data['sell_premium'][$id]['value']];
+            }
+            $rate->forceFill($fill)->save();
         }
 
         // Saving this page is what makes it the one place premium is added.

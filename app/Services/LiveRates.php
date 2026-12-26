@@ -35,7 +35,7 @@ class LiveRates
     public function prices(): Collection
     {
         // The public view of the board: the rate customers see, premium included, without the figures behind it.
-        return $this->board()->map(fn (array $row) => Arr::except($row, ['_live_buy', '_premium']))->values();
+        return $this->board()->map(fn (array $row) => Arr::except($row, ['_live_buy', '_premium', '_live_sell', '_premium_sell']))->values();
     }
 
     /**
@@ -50,7 +50,7 @@ class LiveRates
                 'key' => $r->key,
                 'label' => $r->displayLabel(),
                 'size' => $r->label,
-                'raw' => $r->key === MetalRate::RAWA_KEY,
+                'raw' => in_array($r->key, MetalRate::RAW_KEYS, true),
                 'note' => $r->note,
                 'metal' => $r->metal,
                 'unit' => $r->unit,
@@ -68,6 +68,8 @@ class LiveRates
                 '_margins' => [(float) $r->buy_margin, (float) $r->sell_margin],
                 '_premium_type' => $r->premium_type,
                 '_premium_value' => (float) $r->premium_value,
+                '_sell_premium_type' => $r->sell_premium_type,
+                '_sell_premium_value' => (float) $r->sell_premium_value,
             ])->all());
 
         $spot = $this->spot->current();
@@ -83,11 +85,16 @@ class LiveRates
             // The premium from Admin -> Rate premium goes on the customer's rate (buy) once, here, so every page and product agrees.
             $row['_live_buy'] = $row['buy'];
             $row['_premium'] = 0.0;
+            // The sell rate (what we pay) takes its own premium, set beside the buy premium. "?? ..." covers a cached row from before this existed.
+            $row['_live_sell'] = $row['sell'];
+            $row['_premium_sell'] = 0.0;
             if ($premiums) {
                 $row['buy'] = RatePremium::apply($row['buy'], $row['_premium_type'], $row['_premium_value']);
                 $row['_premium'] = $row['buy'] - $row['_live_buy'];
+                $row['sell'] = RatePremium::apply($row['sell'], $row['_sell_premium_type'] ?? 'percent', (float) ($row['_sell_premium_value'] ?? 0));
+                $row['_premium_sell'] = $row['sell'] - $row['_live_sell'];
             }
-            unset($row['_auto'], $row['_grams'], $row['_margins'], $row['_premium_type'], $row['_premium_value']);
+            unset($row['_auto'], $row['_grams'], $row['_margins'], $row['_premium_type'], $row['_premium_value'], $row['_sell_premium_type'], $row['_sell_premium_value']);
 
             return $row;
         });

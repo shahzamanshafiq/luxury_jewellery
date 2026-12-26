@@ -39,18 +39,25 @@ class MetalRate extends Model
     /** The board row that holds the Rawa (raw 24K) gold price. It is shown beside the other gold rates and takes a premium like them, but never prices products or feeds the ticker. */
     public const RAWA_KEY = 'gold_rawa_1_tola';
 
+    /** The board row that holds the "Silver price (not bar)" rate: the silver counterpart of Rawa. Same rules: a quote of its own, never the rate that prices products. */
+    public const SILVER_PRICE_KEY = 'silver_price_1_tola';
+
+    /** Board rows that are quotes of their own and never price products or feed the ticker. */
+    public const RAW_KEYS = [self::RAWA_KEY, self::SILVER_PRICE_KEY];
+
     /** The spot instrument each metal is priced from. */
     public const INSTRUMENT = ['gold' => 'XAU', 'silver' => 'XAG'];
 
     protected $attributes = ['pricing' => 'manual', 'buy_margin' => 0, 'sell_margin' => 0];
 
-    protected $fillable = ['key', 'metal', 'label', 'note', 'unit', 'quantity', 'pricing', 'buy_margin', 'sell_margin', 'buy', 'sell', 'sort_order', 'is_active', 'updated_by', 'premium_type', 'premium_value'];
+    protected $fillable = ['key', 'metal', 'label', 'note', 'unit', 'quantity', 'pricing', 'buy_margin', 'sell_margin', 'buy', 'sell', 'sort_order', 'is_active', 'updated_by', 'premium_type', 'premium_value', 'sell_premium_type', 'sell_premium_value'];
 
     protected $casts = [
         'buy' => 'decimal:2',
         'sell' => 'decimal:2',
         'quantity' => 'decimal:3',
         'premium_value' => 'float',
+        'sell_premium_value' => 'float',
         'buy_margin' => 'float',
         'sell_margin' => 'float',
         'is_active' => 'boolean',

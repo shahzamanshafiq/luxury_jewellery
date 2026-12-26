@@ -42,6 +42,11 @@ class LoginController extends Controller
             return redirect()->intended(route('admin.dashboard'));
         }
 
+        // A rate-updater account goes straight to the phone page.
+        if (Auth::user()->isRateStaff()) {
+            return redirect()->route('admin.quick-rates');
+        }
+
         return redirect()->intended(route('account.dashboard'));
     }
 

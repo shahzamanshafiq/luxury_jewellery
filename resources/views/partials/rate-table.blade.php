@@ -17,13 +17,18 @@
             <table class="rp-table rp-table-sizes">
                 <caption class="sr-only">{{ $table['metal'] }} rate in Pakistani rupees by size</caption>
                 <thead>
-                    <tr><th scope="col">{{ $first }}</th><th scope="col">Rate</th></tr>
+                    <tr>
+                        <th scope="col">{{ $first }}</th>
+                        <th scope="col">{{ ! empty($table['has_alt']) ? 'Bar rate' : 'Rate' }}</th>
+                        @if (! empty($table['has_alt']))<th scope="col" class="rp-col-alt">Silver price (not bar)</th>@endif
+                    </tr>
                 </thead>
                 <tbody>
                     @foreach ($table['sizes'] as $size)
                         <tr>
                             <th scope="row">{{ $size['label'] }}<small>{{ rtrim(rtrim(number_format($size['grams'], 4), '0'), '.') }} g</small></th>
-                            <td data-label="Rate">{{ $rs($size['price']) }}</td>
+                            <td data-label="{{ ! empty($table['has_alt']) ? 'Bar rate' : 'Rate' }}">{{ $rs($size['price']) }}</td>
+                            @if (! empty($table['has_alt']))<td data-label="Silver price (not bar)" class="rp-col-alt">{{ $rs($size['price_alt']) }}</td>@endif
                         </tr>
                     @endforeach
                 </tbody>

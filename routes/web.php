@@ -131,6 +131,12 @@ Route::middleware('auth')->group(function () {
 |--------------------------------------------------------------------------
 */
 
+// The phone page: admins and rate-updater accounts (nothing else in the admin is open to a rate-updater).
+Route::prefix('admin')->name('admin.')->middleware(['auth', 'rates'])->group(function () {
+    Route::get('quick-rates', [Admin\RatePremiumController::class, 'quick'])->name('quick-rates');
+    Route::post('quick-rates', [Admin\RatePremiumController::class, 'quickUpdate'])->name('quick-rates.update');
+});
+
 Route::prefix('admin')->name('admin.')->middleware(['auth', 'admin'])->group(function () {
     Route::get('/', [Admin\DashboardController::class, 'index'])->name('dashboard');
 
@@ -167,6 +173,12 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'admin'])->group(fun
     Route::post('diamond-rates', [Admin\DiamondRateController::class, 'update'])->name('diamond-rates.update');
     Route::get('rate-premium', [Admin\RatePremiumController::class, 'index'])->name('rate-premium.index');
     Route::post('rate-premium', [Admin\RatePremiumController::class, 'update'])->name('rate-premium.update');
+    Route::get('rate-premium/history', [Admin\RatePremiumController::class, 'history'])->name('rate-premium.history');
+    Route::get('rate-staff', [Admin\RateStaffController::class, 'index'])->name('rate-staff.index');
+    Route::post('rate-staff', [Admin\RateStaffController::class, 'store'])->name('rate-staff.store');
+    Route::post('rate-staff/{user}/toggle', [Admin\RateStaffController::class, 'toggle'])->name('rate-staff.toggle');
+    Route::post('rate-staff/{user}/password', [Admin\RateStaffController::class, 'password'])->name('rate-staff.password');
+    Route::delete('rate-staff/{user}', [Admin\RateStaffController::class, 'destroy'])->name('rate-staff.destroy');
         Route::get('pricing', [Admin\PricingController::class, 'index'])->name('pricing.index');
 Route::post('pricing/preview', [Admin\PricingController::class, 'preview'])->name('pricing.preview');
 Route::post('pricing/{tab}', [Admin\PricingController::class, 'update'])->name('pricing.update');

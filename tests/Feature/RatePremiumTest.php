@@ -345,7 +345,7 @@ class RatePremiumTest extends TestCase
         $this->actingAs($customer)->get('/admin/quick-rates')->assertForbidden();
 
         $html = $this->actingAs($this->admin())->get('/admin/quick-rates')->assertOk()->getContent();
-        foreach (['Quick rates', '1 Gram', '10 Gram', '1 Tola', '1 KG', 'data-live-buy="400000"', 'data-live-sell="399000"', 'name="return" value="quick"', 'quick-rates.webmanifest', 'name="sell_premium[', 'name="premium['] as $needle) {
+        foreach (['Quick rates', '1 Gram', '10 Gram', '1 Tola', '1 KG', 'data-live-buy="400000"', 'data-live-sell="399000"', 'name="orig[', 'quick-rates.webmanifest', 'name="sell_premium[', 'name="premium[', 'Recent changes'] as $needle) {
             $this->assertStringContainsString($needle, $html, $needle);
         }
         $this->assertStringContainsString('noindex', $html);

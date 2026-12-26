@@ -17,6 +17,8 @@
         <a href="{{ route('rates.index') }}" target="_blank" class="btn-sm ghost">View rates page &#8599;</a>
         <a href="{{ route('admin.rates.index') }}" class="btn-sm ghost">Live rates board</a>
         <a href="{{ route('admin.quick-rates') }}" class="btn-sm ghost">Phone page</a>
+        <a href="{{ route('admin.rate-premium.history') }}" class="btn-sm ghost">Change history</a>
+        <a href="{{ route('admin.rate-staff.index') }}" class="btn-sm ghost">Rate staff</a>
     </span>
 </div>
 

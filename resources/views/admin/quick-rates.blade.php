@@ -68,8 +68,11 @@
 @endphp
 <header>
     <div class="row">
-        <div><small>{{ setting('store_name', 'Lax Jewellers') }}</small><h1>Quick rates</h1></div>
-        <a href="{{ route('admin.rate-premium.index') }}">Full page</a>
+        <div><small>{{ auth()->user()->name }}</small><h1>Quick rates</h1></div>
+        <div style="display:flex;gap:8px;align-items:center">
+            @unless ($isStaff)<a href="{{ route('admin.rate-premium.index') }}">Full page</a>@endunless
+            <form method="POST" action="{{ route('logout') }}" style="margin:0">@csrf<a href="#" onclick="this.closest('form').submit();return false" title="Signed in as {{ auth()->user()->name }}">Sign out</a></form>
+        </div>
     </div>
     <div class="chips">
         @foreach ($groups as $metal => $title)
@@ -82,11 +85,11 @@
 <main>
     @if (session('success'))<div class="note ok">{{ session('success') }}</div>@endif
     @if ($errors->any())<div class="note err">@foreach ($errors->all() as $e){{ $e }}<br>@endforeach</div>@endif
+    @if ($isStaff)<div class="note">You can move a rate up to {{ $limit }}% away from the live rate. Everything you change is recorded under your name.</div>@endif
     @if (! $on)<div class="note">Rate premium is not switched on yet. Saving here switches it on.</div>@endif
 
-    <form method="POST" action="{{ route('admin.rate-premium.update') }}" id="qf">
+    <form method="POST" action="{{ route('admin.quick-rates.update') }}" id="qf">
         @csrf
-        <input type="hidden" name="return" value="quick">
 
         @foreach ($groups as $metal => $title)
             @continue(! isset($rows[$metal]) || $rows[$metal]->isEmpty())
@@ -111,6 +114,11 @@
                         $svalue = old("sell_premium.{$m->id}.value", $trim($m->sell_premium_value));
                     @endphp
                     <div class="card" data-row data-raw="{{ $r['raw'] ? 1 : 0 }}" data-live-buy="{{ $r['_live_buy'] }}" data-live-sell="{{ $r['_live_sell'] }}">
+                        {{-- What this line looked like when the page was opened: the server only saves lines that differ from it, and refuses a line someone else changed since. --}}
+                        <input type="hidden" name="orig[{{ $m->id }}][bt]" value="{{ old("orig.{$m->id}.bt", $m->premium_type ?: 'percent') }}">
+                        <input type="hidden" name="orig[{{ $m->id }}][bv]" value="{{ old("orig.{$m->id}.bv", $trim($m->premium_value)) }}">
+                        <input type="hidden" name="orig[{{ $m->id }}][st]" value="{{ old("orig.{$m->id}.st", $m->sell_premium_type ?: 'percent') }}">
+                        <input type="hidden" name="orig[{{ $m->id }}][sv]" value="{{ old("orig.{$m->id}.sv", $trim($m->sell_premium_value)) }}">
                         <h3>{{ $r['size'] }}@if ($r['note'])<small>{{ $r['note'] }}</small>@endif</h3>
                         <div class="sides">
                             @foreach ([['buy', 'Buy', 'premium', $type, $value, $r['_live_buy'], $r['buy']], ['sell', 'Sell', 'sell_premium', $stype, $svalue, $r['_live_sell'], $r['sell']]] as [$side, $name, $field, $t, $v, $live, $final])
@@ -136,6 +144,20 @@
                 @endforeach
             </section>
         @endforeach
+
+        <section>
+            <h2>Recent changes</h2>
+            @forelse ($recent as $c)
+                <div class="card" style="padding:10px 12px;font-size:14px;line-height:1.5">
+                    <b style="font-weight:500">{{ $c->lineName() }}</b>
+                    <div style="color:var(--muted);font-size:12.5px">{{ $c->created_at->timezone('Asia/Karachi')->format('j M, g:i A') }} · {{ $c->user?->name ?? 'Removed account' }}</div>
+                    @if ($c->buyChanged())<div>Buy {{ $c->describe('buy', true) }} &rarr; <b style="font-weight:500">{{ $c->describe('buy') }}</b> <span style="color:var(--muted)">(Rs {{ number_format($c->final_buy) }})</span></div>@endif
+                    @if ($c->sellChanged())<div>Sell {{ $c->describe('sell', true) }} &rarr; <b style="font-weight:500">{{ $c->describe('sell') }}</b> <span style="color:var(--muted)">(Rs {{ number_format($c->final_sell) }})</span></div>@endif
+                </div>
+            @empty
+                <div class="note">No changes recorded yet.</div>
+            @endforelse
+        </section>
 
         <div class="bar">
             <div class="st" id="st">No changes yet</div>
@@ -196,7 +218,18 @@
             refresh();
         }
     });
-    document.getElementById('qf').addEventListener('submit', function () {
+    document.getElementById('qf').addEventListener('submit', function (e) {
+        // A big move is usually a typo (50 instead of 0.5): ask before saving anything more than 3% away from the live rate.
+        var big = [];
+        cards.forEach(function (card) {
+            if (!card.classList.contains('changed')) { return; }
+            card.querySelectorAll('[data-side]').forEach(function (s) {
+                var live = parseFloat(card.dataset[s.dataset.side === 'buy' ? 'liveBuy' : 'liveSell']);
+                var f = finalRate(live, s.querySelector('[data-type]'), s.querySelector('[data-value]'));
+                if (live > 0 && Math.abs(f - live) / live > 0.03) { big.push(card.querySelector('h3').firstChild.textContent.trim() + ' ' + s.dataset.side + ': ' + fmt(f) + ' (live ' + fmt(live) + ')'); }
+            });
+        });
+        if (big.length && !window.confirm('These are more than 3% away from the live rate:\n\n' + big.join('\n') + '\n\nSave anyway?')) { e.preventDefault(); return; }
         var b = document.getElementById('save'); b.disabled = true; b.textContent = 'Saving…';
     });
     refresh();

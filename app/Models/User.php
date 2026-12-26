@@ -36,6 +36,18 @@ class User extends Authenticatable
         return $this->role === 'admin';
     }
 
+    /** A rate-updater account: signs in to the phone page (Quick rates) and nothing else in the admin. */
+    public function isRateStaff(): bool
+    {
+        return $this->role === 'rates';
+    }
+
+    /** Admins and rate-updaters may change the rate premiums. */
+    public function canUpdateRates(): bool
+    {
+        return $this->isAdmin() || $this->isRateStaff();
+    }
+
     public function orders(): HasMany
     {
         return $this->hasMany(Order::class);

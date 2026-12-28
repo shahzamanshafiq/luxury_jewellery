@@ -12,7 +12,11 @@
 @section('canonical', $seo['canonical'])
 @section('og_image', (string) data_get($bars, 'products.0.image_url', ''))
 @push('jsonld'){!! \App\Support\Seo::jsonLd($seo['schema']) !!}@endpush
+@push('scripts')
+    <script src="{{ asset_v('js/rates.js') }}" defer></script>
+@endpush
 @push('styles')
+    <link rel="stylesheet" href="{{ asset_v('css/rates.css') }}">
     <link rel="stylesheet" href="{{ asset_v('css/rate-pages.css') }}">
 @endpush
 
@@ -25,6 +29,14 @@
             <h1 class="display" id="rp-title">Silver rate today in Pakistan</h1>
             <p class="rp-lead">Today’s silver rate from LAX Jewellers, Islamabad, for 1 gram, 5 grams, 10 grams, 1 tola, 10 tola and 1 kg.</p>
             @include('partials.rate-nav', ['active' => 'silver'])
+        </div>
+    </section>
+    <section class="rates-page rates-hero spot-band" data-rates data-endpoint="{{ route('rates.live') }}" data-next-in="{{ $snapshot['poll_seconds'] * 1000 }}" aria-label="Live silver market price">
+        <div class="container">
+            <p class="rh-kicker"><span class="live-dot" aria-hidden="true"></span>Live market price <span>US dollars per troy ounce</span></p>
+            <div class="spot-single">
+                @include('partials.spot-card', ['metal' => 'silver', 'snapshot' => $snapshot])
+            </div>
         </div>
     </section>
     <section class="rp-section rp-board" aria-labelledby="rp-board-title">

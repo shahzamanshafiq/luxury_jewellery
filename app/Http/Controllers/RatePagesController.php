@@ -6,24 +6,25 @@ use App\Models\Category;
 use App\Models\Product;
 use App\Services\BarShowcase;
 use App\Services\DiamondPkr;
+use App\Services\LiveRates;
 use App\Services\RateTables;
 use Illuminate\View\View;
 
 /** /gold-rate, /silver-rate and /diamond-rate. The existing /rates page and its JSON feed are untouched. */
 class RatePagesController extends Controller
 {
-    public function __construct(protected RateTables $tables)
+    public function __construct(protected RateTables $tables, protected LiveRates $live)
     {
     }
 
     public function gold(): View
     {
-        return view('pages.gold-rate', ['table' => $this->tables->gold(), 'bars' => BarShowcase::for('gold-bars'), 'collections' => $this->collections('gold-jewellery', ['rings', 'necklaces', 'bangles', 'earrings'])]);
+        return view('pages.gold-rate', ['snapshot' => $this->live->snapshot(), 'table' => $this->tables->gold(), 'bars' => BarShowcase::for('gold-bars'), 'collections' => $this->collections('gold-jewellery', ['rings', 'necklaces', 'bangles', 'earrings'])]);
     }
 
     public function silver(): View
     {
-        return view('pages.silver-rate', ['table' => $this->tables->silver(), 'bars' => BarShowcase::for('silver-bars'), 'collections' => $this->collections('silver-jewellery', ['rings', 'necklaces', 'bracelets', 'chains'])]);
+        return view('pages.silver-rate', ['snapshot' => $this->live->snapshot(), 'table' => $this->tables->silver(), 'bars' => BarShowcase::for('silver-bars'), 'collections' => $this->collections('silver-jewellery', ['rings', 'necklaces', 'bracelets', 'chains'])]);
     }
 
     public function diamond(): View

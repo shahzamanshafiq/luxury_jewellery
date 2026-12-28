@@ -14,7 +14,7 @@ use Illuminate\Support\Carbon;
  */
 class ExtensionRates
 {
-    public function __construct(protected RateTables $tables, protected DiamondPkr $diamondGuide)
+    public function __construct(protected RateTables $tables, protected DiamondPkr $diamondGuide, protected LiveRates $live)
     {
     }
 
@@ -58,6 +58,7 @@ class ExtensionRates
                 'per_10_gram' => (int) $silver['rows'][0]['ten_gram'],
                 'per_tola' => (int) $silver['rows'][0]['tola'],
             ] : null,
+            'market' => $this->market(),
             'diamond' => $this->diamond(),
             'links' => [
                 'site' => url('/'),
@@ -67,6 +68,46 @@ class ExtensionRates
                 'diamond_rate' => route('rate.diamond'),
                 'contact' => route('page.contact'),
             ],
+        ];
+    }
+
+    /**
+     * The live international market, as the Live Rates page shows it: spot gold and silver in US dollars per troy ounce
+     * with the 24 hour change, bid and ask and a short price history, plus the dollar to rupee rate. These are market
+     * prices only (no shop margin or premium). Null when no spot price has been recorded yet.
+     *
+     * @return array<string, mixed>|null
+     */
+    protected function market(): ?array
+    {
+        try {
+            $spot = $this->live->snapshot()['spot'] ?? null;
+        } catch (\Throwable) {
+            return null;
+        }
+        if (! $spot || (empty($spot['gold']) && empty($spot['silver']))) {
+            return null;
+        }
+
+        $tola = (float) config('rates.grams_per_tola');
+        $metal = fn (?array $s) => $s ? [
+            'price' => (float) $s['price'],
+            'bid' => (float) $s['bid_usd_oz'],
+            'ask' => (float) $s['ask_usd_oz'],
+            'change' => (float) $s['change'],
+            'change_pct' => (float) $s['change_pct'],
+            'per_gram' => round((float) $s['usd_per_gram'], 4),
+            'per_tola' => round((float) $s['usd_per_gram'] * $tola, 2),
+            'history' => array_values(array_map('floatval', $s['history'] ?? [])),
+        ] : null;
+
+        return [
+            'currency' => 'USD',
+            'unit' => 'troy ounce',
+            'updated_at' => $this->iso($spot['updated_at'] ? Carbon::parse($spot['updated_at']) : null),
+            'usd_pkr' => $spot['usd_pkr']['buy'] ?? null,
+            'gold' => $metal($spot['gold'] ?? null),
+            'silver' => $metal($spot['silver'] ?? null),
         ];
     }
 

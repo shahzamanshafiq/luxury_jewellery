@@ -11,13 +11,20 @@
     <img class="logo" src="icons/logo.png" alt="" width="42" height="42">
     <div class="brand">
       <h1>LAX Jewellers</h1>
-      <p>Live Gold &amp; Silver Rates · <abbr title="Pakistani rupees">PKR</abbr></p>
+      <p>Live Gold &amp; Silver Rates · <abbr id="brand-ccy" title="Pakistani rupees">PKR</abbr></p>
     </div>
   </header>
 
   <div class="status" role="status" aria-live="polite">
     <span id="pill" class="pill pill-wait">Loading</span>
     <span id="updated" class="updated">Fetching the latest rates…</span>
+  </div>
+  <div class="ccy-bar" id="ccy" hidden>
+    <span class="ccy-label" id="ccy-label">Show rates in</span>
+    <div class="ccy" role="group" aria-labelledby="ccy-label">
+      <button type="button" id="ccy-pkr" aria-pressed="true">PKR</button>
+      <button type="button" id="ccy-usd" aria-pressed="false">USD</button>
+    </div>
   </div>
   <div id="notice" class="notice" hidden></div>
 
@@ -30,8 +37,29 @@
     </div>
 
     <div id="rates" hidden>
+      <p class="usd-note" id="usd-note" hidden>USD view: world market price per gram and per tola, before any shop margin. LAX Jewellers shop rates are in PKR.</p>
+      <section class="card market" id="market-card" aria-labelledby="market-title" hidden>
+        <div class="card-head"><h2 id="market-title">Live market</h2><span>US$ per troy ounce</span></div>
+        <div class="mkt">
+          <div class="mkt-item" id="mkt-gold">
+            <span class="mkt-name">Gold <i>XAU/USD</i></span>
+            <b class="mkt-price" id="mkt-gold-price">–</b>
+            <span class="chip" id="mkt-gold-chip"></span>
+            <span class="mkt-sub" id="mkt-gold-sub"></span>
+            <svg class="mkt-spark" id="mkt-gold-spark" viewBox="0 0 100 26" preserveAspectRatio="none" aria-hidden="true"><polyline points=""/></svg>
+          </div>
+          <div class="mkt-item" id="mkt-silver">
+            <span class="mkt-name">Silver <i>XAG/USD</i></span>
+            <b class="mkt-price" id="mkt-silver-price">–</b>
+            <span class="chip" id="mkt-silver-chip"></span>
+            <span class="mkt-sub" id="mkt-silver-sub"></span>
+            <svg class="mkt-spark" id="mkt-silver-spark" viewBox="0 0 100 26" preserveAspectRatio="none" aria-hidden="true"><polyline points=""/></svg>
+          </div>
+        </div>
+        <p class="note" id="mkt-note">International market prices, before any shop margin.</p>
+      </section>
       <section class="card" aria-labelledby="gold-title">
-        <div class="card-head"><h2 id="gold-title">Gold</h2><span>PKR</span></div>
+        <div class="card-head"><h2 id="gold-title">Gold</h2><span id="gold-ccy">PKR</span></div>
         <table class="grid">
           <thead><tr><th scope="col">Purity</th><th scope="col">Per gram</th><th scope="col">Per tola</th></tr></thead>
           <tbody id="gold-rows"></tbody>

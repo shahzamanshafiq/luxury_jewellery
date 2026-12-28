@@ -49,6 +49,11 @@ class BarPricing
         return self::rows()[strtolower($metal).':'.self::key($grams)] ?? null;
     }
 
+    public static function premiumByKey(string $metal, string $key): ?BarPremium
+    {
+        return self::rows()[strtolower($metal).':'.$key] ?? null;
+    }
+
     /** What the premium of this weight adds to a base metal value (0 when no premium is set). */
     public static function amountFor(string $metal, float $grams, float $base): float
     {
@@ -110,9 +115,45 @@ class BarPricing
                 $created += $row->wasRecentlyCreated ? 1 : 0;
             }
         }
+        // The premiums of the rate board itself: one per size tab for gold (24K, 22K, 21K, 18K and Rawa rows) and one for the silver 10 tola packing row.
+        $rateRows = [];
+        foreach (RateEngine::SIZES as $size => [$label]) {
+            $rateRows[] = ['gold', 'rate:'.$size, RateEngine::sizeGrams($size), $label.' rate'];
+        }
+        $rateRows[] = ['silver', 'rate:pack10t', 10 * RateEngine::tolaGrams(), '10 Tola QR Packaging'];
+        foreach ($rateRows as [$metal, $key, $grams, $label]) {
+            $row = BarPremium::firstOrCreate(['metal' => $metal, 'weight_key' => $key], ['grams' => $grams, 'label' => $label, 'type' => 'none', 'value' => 0]);
+            $created += $row->wasRecentlyCreated ? 1 : 0;
+        }
         self::forget();
 
         return $created;
+    }
+
+    /**
+     * The rate-board premiums (not bar weights) for the dashboard: what the 24K rate (gold) or 999 rate (silver) is at that size, its premium and the result.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public static function rateTable(string $metal, ?float $baseGram = null, array $overrides = []): array
+    {
+        $engine = app(RateEngine::class);
+        $base = $baseGram !== null ? ['buy_gram_exact' => $baseGram] : $engine->base($metal);
+        $rows = [];
+        foreach (BarPremium::where('metal', $metal)->where('weight_key', 'like', 'rate:%')->get()->sortBy('grams') as $p) {
+            $prem = isset($overrides[$p->weight_key]) ? new BarPremium(['type' => $overrides[$p->weight_key]['type'], 'value' => (float) $overrides[$p->weight_key]['value']]) : $p;
+            $value = $base ? $base['buy_gram_exact'] * (float) $p->grams : null;
+            $amount = $value !== null ? $prem->amount($value) : null;
+            $rows[] = [
+                'key' => $p->weight_key, 'label' => $p->label, 'grams' => (float) $p->grams, 'products' => 0, 'active' => 0,
+                'type' => $prem->type, 'value' => (float) $prem->value, 'premium_text' => $prem->describe(),
+                'base' => $value !== null ? round($value, 2) : null, 'premium' => $amount !== null ? round($amount, 2) : null,
+                'final' => $value !== null ? max(0.0, round($value + $amount)) : null, 'packaging_min' => null, 'packaging_max' => null,
+                'updated_at' => isset($overrides[$p->weight_key]) ? null : $p->updated_at, 'updated_by' => isset($overrides[$p->weight_key]) ? null : $p->editor?->name,
+            ];
+        }
+
+        return $rows;
     }
 
     /**

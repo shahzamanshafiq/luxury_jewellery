@@ -109,7 +109,7 @@
                     <tbody>
                     @foreach ($lines as $key => $l)
                         <tr>
-                            <th scope="row" style="color:var(--ink);font-size:15px;text-transform:none;letter-spacing:0">{{ $key === 'silver_999' ? 'Silver 999' : $l['label'].' gold' }}</th>
+                            <th scope="row" style="color:var(--ink);font-size:15px;text-transform:none;letter-spacing:0">{{ ['silver_999' => 'Silver 999', 'silver_tezabi' => 'Tezabi silver', 'gold_rawa' => 'Rawa (raw gold)'][$key] ?? $l['label'].' gold' }}</th>
                             <td class="n" data-label="Raw rate / tola"><input class="num" type="number" step="any" min="0" inputmode="decimal" name="raw[{{ $key }}]" value="{{ old("raw.$key", $dot($l['raw_now'])) }}" data-raw="{{ $key }}" aria-label="Raw rate per tola, {{ $l['label'] }}" @disabled(! $can('rates'))></td>
                             <td class="n" data-label="Final / tola" data-final-tola="{{ $key }}">{{ $l['buy_tola'] > 0 ? $rs($l['buy_tola'], 2) : '—' }}</td>
                             <td class="n" data-label="Final / gram" data-final-gram="{{ $key }}">{{ $l['buy_gram'] > 0 ? $rs($l['buy_gram'], 2) : '—' }}</td>
@@ -171,27 +171,16 @@
                     <b>{{ $rs($baseLine['buy_tola'], 2) }}</b> per tola · <b>{{ $rs($baseLine['buy_gram'], 2) }}</b> per gram.
                     Each bar = this rate × its weight + its own premium. Packaging is separate and is added in the cart.
                 </div>
-                <div class="card"><div class="scroll"><table class="stack bars">
-                    <thead><tr><th>Bar</th><th class="n">Metal value</th><th style="width:190px">Premium</th><th class="n" style="width:130px">Amount</th><th class="n">Premium (Rs)</th><th class="n">Packaging</th><th class="n">Final bar price</th><th>Updated</th></tr></thead>
-                    <tbody>
-                    @foreach ($bars[$metal] as $r)
-                        <tr data-bar="{{ $r['key'] }}">
-                            <th scope="row" style="color:var(--ink);font-size:15px;text-transform:none;letter-spacing:0">{{ $r['label'] }}<div class="muted" style="font-weight:400">{{ $r['active'] }}/{{ $r['products'] }} {{ str('product')->plural($r['products']) }} on sale</div></th>
-                            <td class="n" data-label="Metal value" data-bar-base>{{ $r['base'] !== null ? $rs($r['base'], 2) : '—' }}</td>
-                            <td data-label="Premium"><select name="premium[{{ $r['key'] }}][type]" data-ptype aria-label="Premium type, {{ $r['label'] }}" @disabled(! $can($metal.'_premiums'))>
-                                @foreach (\App\Models\BarPremium::TYPES as $k => $tn)<option value="{{ $k }}" @selected(old("premium.{$r['key']}.type", $r['type']) === $k)>{{ $tn }}</option>@endforeach
-                            </select></td>
-                            <td class="n" data-label="Amount"><input class="num" type="number" step="any" min="0" inputmode="decimal" name="premium[{{ $r['key'] }}][value]" value="{{ old("premium.{$r['key']}.value", $dot($r['value'])) }}" data-pvalue aria-label="Premium amount, {{ $r['label'] }}" @disabled(! $can($metal.'_premiums'))></td>
-                            <td class="n" data-label="Premium (Rs)" data-bar-premium>{{ $r['premium'] !== null ? $rs($r['premium'], 2) : '—' }}</td>
-                            <td class="n" data-label="Packaging">{{ $r['packaging_max'] === null ? '—' : ($r['packaging_min'] == $r['packaging_max'] ? $rs($r['packaging_max']) : $rs($r['packaging_min']).'–'.number_format($r['packaging_max'])) }}</td>
-                            <td class="n" data-label="Final bar price"><b data-bar-final>{{ $r['final'] !== null ? $rs($r['final']) : '—' }}</b></td>
-                            <td class="muted">{{ $when($r['updated_at']) }}@if ($r['updated_by'])<br>{{ $r['updated_by'] }}@endif</td>
-                        </tr>
-                    @endforeach
-                    @if (empty($bars[$metal]))<tr><td colspan="8" class="muted">No {{ strtolower($name) }} bar products yet.</td></tr>@endif
-                    </tbody>
-                </table></div>@foreach ($bars[$metal] as $r)<input type="hidden" name="orig[premium][{{ $r['key'] }}][type]" value="{{ $r['type'] }}"><input type="hidden" name="orig[premium][{{ $r['key'] }}][value]" value="{{ $dot($r['value']) }}">@endforeach</div>
-                <p class="muted">Percentage: a share of the metal value. Fixed: rupees added to each bar. No premium: the bar is sold at its metal value. This is the only place a bar premium is set: the website table, the product pages, the cart and checkout all read it.</p>
+                @if (! empty($rateRows[$metal]))
+                    <h2 style="font-size:19px;margin-top:4px">{{ $metal === 'gold' ? 'Rate premium by size' : 'Packing row premium' }}</h2>
+                    <p class="muted" style="margin:0 2px 8px">{{ $metal === 'gold'
+                        ? 'Added to the 24K, 22K, 21K, 18K and Rawa rows of the Live Rates board at each size. Set the tola rate and these add the difference for grams. Customers never see this.'
+                        : 'Added to the "10 Tola QR Packaging" row of the silver board. Customers never see this.' }}</p>
+                    @include('admin.partials.premium-rows', ['tableRows' => $rateRows[$metal]])
+                @endif
+                <h2 style="font-size:19px;margin-top:6px">{{ $metal === 'gold' ? 'ARY Millat bar premium by weight' : 'Silver bar premium by weight' }}</h2>
+                <p class="muted" style="margin:0 2px 8px">{{ $metal === 'gold' ? 'The 24K ARY Millat row of the board and every gold bar product use this, one premium for each weight.' : 'The 10 Tola 999, 5 Tola, 1 Tola and 1 KG rows of the board and every silver bar product use this, one premium for each weight.' }}</p>
+                @include('admin.partials.premium-rows', ['tableRows' => $bars[$metal]])                <p class="muted">Percentage: a share of the metal value. Fixed: rupees added to each bar. No premium: the bar is sold at its metal value. This is the only place a bar premium is set: the website table, the product pages, the cart and checkout all read it.</p>
                 @if ($can($metal.'_premiums'))
                     @if ($confirmNeeded)<label class="confirm"><input type="checkbox" name="confirm" value="1"> I checked these changes</label>@endif
                     <div class="right"><span class="muted" data-status></span><button class="btn" type="submit">Save {{ strtolower($name) }} premiums</button></div>

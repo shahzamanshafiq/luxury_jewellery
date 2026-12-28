@@ -45,7 +45,6 @@
             @include('partials.rate-table', ['table' => $table, 'first' => 'Pure silver (999)'])
         </div>
     </section>
-    @if (! empty($snapshot['central']))<div class="rp">@include('partials.bar-premium-table', ['bars' => $snapshot['central']['bars'], 'metals' => ['silver']])</div>@endif
     @include('partials.rate-bars', ['bars' => $bars, 'metal' => 'silver', 'heading' => 'Silver bars', 'lead' => 'Silver bars priced from today’s silver rate, in sizes from 1 gram to 1 kg. Each bar links to its own product page.'])
     @include('partials.rate-article')
     @include('partials.rate-links', ['heading' => 'Shop silver at today’s rate', 'collections' => $collections, 'extra' => [['Gold rate today', route('rate.gold')], ['Silver bars', route('shop.category', ['parent' => 'silver-bars'])], ['Live rates', route('rates.index')]]])

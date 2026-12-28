@@ -138,7 +138,7 @@ class CentralRatesTest extends TestCase
     public function test_the_live_rates_json_carries_the_same_numbers_without_any_bar_premium(): void
     {
         $this->premium('gold', 11.664, 'percent', 5);   // a 1 tola bar premium
-        $row = collect($this->getJson('/rates/live')->json('prices'))->firstWhere('key', 'gold_1_tola');
+        $row = collect($this->getJson('/rates/live')->json('prices'))->firstWhere('key', 'gold_24k:tola');
 
         $this->assertEquals(402990, $row['buy']);   // the bar premium is not in the rate
         $this->assertArrayNotHasKey('_live_buy', $row);
@@ -247,5 +247,121 @@ class CentralRatesTest extends TestCase
 
         $this->assertFalse(RateEngine::active());
         $this->assertSame([], collect(app(\App\Services\LiveRates::class)->prices())->where('key', 'gold_24k')->all());
+    }
+
+    // ------------------------------------------------------------------ the public board (premium hidden)
+
+    protected function board(): \Illuminate\Support\Collection
+    {
+        return collect($this->getJson('/rates/live')->json('prices'));
+    }
+
+    public function test_the_gold_card_has_a_tab_for_every_size_and_the_six_rows(): void
+    {
+        RateInput::create(['key' => 'gold_rawa', 'metal' => 'gold', 'label' => 'Rawa', 'raw_per_tola' => 395000]);
+        RateInput::create(['key' => 'silver_tezabi', 'metal' => 'silver', 'label' => 'Tezabi', 'raw_per_tola' => 7000]);
+        RateEngine::forget();
+
+        $html = $this->get(route('rates.index'))->assertOk()->getContent();
+        foreach (['1 Tola', '1 Gram', '2.5 Gram', '5 Gram', '10 Gram', '1 KG'] as $tab) {
+            $this->assertStringContainsString('>'.$tab.'</button>', $html, "tab $tab");
+        }
+        foreach (['24K', '24K ARY Millat', 'Rawa', '22K', '21K', '18K'] as $row) {
+            $this->assertStringContainsString('>'.$row, $html, "row $row");
+        }
+        $this->assertSame(36, $this->board()->where('metal', 'gold')->count());   // six rows at six sizes
+    }
+
+    public function test_one_tola_rate_is_divided_for_every_size_and_each_size_has_its_own_difference(): void
+    {
+        $this->ratePremium('gold', 'tola', 'percent', 2);
+        $this->ratePremium('gold', '1', 'percent', 3);
+        $this->ratePremium('gold', '10', 'percent', 1);
+        $perGram = 402990 / 11.664;
+        $b = $this->board()->where('row', 'gold_24k')->keyBy('tab');
+
+        $this->assertEquals(round(402990 * 1.02), $b['tola']['buy']);          // 1 tola: +2%
+        $this->assertEquals(round($perGram * 1.03), $b['1']['buy']);           // 1 gram: +3%
+        $this->assertEquals(round($perGram * 10 * 1.01), $b['10']['buy']);     // 10 gram: +1%
+        $this->assertEquals(round($perGram * 5), $b['5']['buy']);              // no premium set: the plain division
+        $this->assertEquals(round($perGram * 1000), $b['1000']['buy']);
+    }
+
+    public function test_the_karat_rows_take_the_same_size_difference_on_their_own_raw_rate(): void
+    {
+        $this->ratePremium('gold', '1', 'percent', 3);
+        $rows = $this->board()->where('tab', '1')->keyBy('row');
+
+        $this->assertEquals(round(365750 * 1.01 / 11.664 * 1.03), $rows['gold_22k']['buy']);
+        $this->assertEquals(round(349125 * 1.01 / 11.664 * 1.03), $rows['gold_21k']['buy']);
+        $this->assertEquals(round(299250 * 1.01 / 11.664 * 1.03), $rows['gold_18k']['buy']);
+    }
+
+    public function test_the_ary_millat_row_has_its_own_premium_per_size_and_prices_the_bar_products(): void
+    {
+        $this->ratePremium('gold', '10', 'percent', 1);       // the ordinary rows at 10 gram
+        $this->premium('gold', 10, 'percent', 4);             // the ARY Millat bar at 10 gram
+        $bar = $this->product('gold-bars', '10-grams', ['weight' => 10]);
+        $rows = $this->board()->where('tab', '10')->keyBy('row');
+
+        $perGram10 = 402990 / 11.664 * 10;
+        $this->assertEquals(round($perGram10 * 1.01), $rows['gold_24k']['buy']);
+        $this->assertEquals(round($perGram10 * 1.04), $rows['gold_millat']['buy']);
+        $this->assertEquals($rows['gold_millat']['buy'], (float) $bar->fresh()->price);   // the bar is the Millat row
+    }
+
+    public function test_silver_has_six_rows_in_the_requested_order_and_no_tabs(): void
+    {
+        RateInput::create(['key' => 'silver_tezabi', 'metal' => 'silver', 'label' => 'Tezabi', 'raw_per_tola' => 7000]);
+        RateEngine::forget();
+        $this->premium('silver', 58.32, 'percent', 6);
+        $rows = $this->board()->where('metal', 'silver')->values();
+
+        $this->assertSame(['silver_10t_pack', 'silver_10t_999', 'silver_5t', 'silver_1t', 'silver_1kg', 'silver_tezabi'], $rows->pluck('row')->all());
+        $this->assertEquals(round(8080 / 11.664 * 58.32 * 1.06), $rows->firstWhere('row', 'silver_5t')['buy']);
+        $this->assertEquals(round(7070 / 11.664 * 11.664), $rows->firstWhere('row', 'silver_tezabi')['buy']);   // Tezabi: its own raw rate, no premium
+        $page = $this->get(route('rates.index'))->getContent();
+        $this->assertStringContainsString('Tezabi', $page);
+        $this->assertSame(0, substr_count($page, 'data-board-tab="silver'));
+    }
+
+    public function test_no_premium_or_making_charge_is_shown_or_sent_to_customers_anywhere(): void
+    {
+        $this->premium('gold', 10, 'percent', 7.77);
+        $this->ratePremium('gold', 'tola', 'fixed', 1234);
+        $this->product('gold-bars', '10-grams', ['weight' => 10]);
+
+        foreach ([$this->get(route('rates.index'))->getContent(), $this->get(route('rate.gold'))->getContent(), $this->get(route('rate.silver'))->getContent()] as $html) {
+            // the tables and the board (the pages' explanatory articles are not tables)
+            preg_match_all('#<table\b.*?</table>#is', $html, $tables);
+            $text = $this->visibleText(implode(' ', $tables[0]));
+            $this->assertSame(0, preg_match('/premium|making charge|7\.77|1,?234/i', $text, $m), 'found: '.($m[0] ?? '').' ... '.(isset($m[0]) ? substr($text, max(0, strpos($text, $m[0]) - 80), 200) : ''));
+        }
+        $json = $this->get('/rates/live')->getContent().$this->get('/api/v1/rates')->getContent();
+        $this->assertDoesNotMatchRegularExpression('/premium|7\.77|_live_buy/i', $json);
+    }
+
+    public function test_the_extension_and_the_gold_page_show_the_same_tola_rate_as_the_board(): void
+    {
+        $this->ratePremium('gold', 'tola', 'percent', 2);
+        $board = $this->board()->where('row', 'gold_24k')->keyBy('tab')['tola']['buy'];
+
+        $this->assertEquals($board, app(RateTables::class)->gold()['rows'][0]['tola']);
+        $this->assertEquals($board, $this->getJson('/api/v1/rates')->json('gold.rows.0.per_tola'));
+    }
+
+    /** The words a visitor can read: no scripts, styles or tags. */
+    protected function visibleText(string $html): string
+    {
+        $html = preg_replace('#<(script|style|noscript)\b.*?</\1>#is', ' ', $html);
+
+        return html_entity_decode(strip_tags((string) $html));
+    }
+
+    protected function ratePremium(string $metal, string $size, string $type, float $value): void
+    {
+        BarPricing::sync();
+        BarPremium::where('metal', $metal)->where('weight_key', 'rate:'.$size)->firstOrFail()->update(['type' => $type, 'value' => $value]);
+        BarPricing::forget();
     }
 }

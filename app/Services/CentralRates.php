@@ -75,7 +75,7 @@ class CentralRates
                         $rates[] = ['per_gram' => (float) $r['buy'] / $g, 'grams' => $g, 'note' => (string) ($r['note'] ?? ''), 'label' => $r['size'], 'price' => (float) $r['buy'], 'key' => $r['key']];
                     }
                 }
-                foreach (BarPremium::where('metal', $metal)->get() as $premium) {
+                foreach (BarPremium::where('metal', $metal)->where('weight_key', 'not like', 'rate:%')->get() as $premium) {
                     $picked = $baseGram > 0 ? ProductPricing::pickRate($rates, (float) $premium->grams) : null;
                     $pct = $picked ? round(($picked['per_gram'] / $baseGram - 1) * 100, 4) : 0.0;
                     // Where that is just the row's own percentage premium (the whole-rupee rounding of its rate makes it 3.0001), keep the clean figure.
@@ -146,6 +146,8 @@ class CentralRates
         unset($g);
         $barMoved = $after->filter(fn ($p) => $p->barMetal() && abs((float) $p->price - ($before[$p->id] ?? (float) $p->price)) >= 1)->count();
 
+        // The board's own rows (Rawa, Tezabi, the size premiums of the gold rows, the silver packing row).
+        $board = self::upgradeBoard();
         $premiumCount = BarPremium::count();
 
         if ($dryRun) {
@@ -155,9 +157,87 @@ class CentralRates
             BarPricing::forget();
         }
 
-        return ['before' => count($before), 'changed' => $changed, 'moved' => $moved, 'bars_moved' => $barMoved, 'samples' => $samples, 'dry_run' => $dryRun, 'groups' => $groups, 'jewellery' => $jewellery, 'inputs' => $inputs, 'premiums' => $premiumCount, 'staff' => User::where('role', 'rates')->count()];
+        return ['before' => count($before), 'changed' => $changed, 'moved' => $moved, 'bars_moved' => $barMoved, 'samples' => $samples, 'dry_run' => $dryRun, 'board' => $board, 'groups' => $groups, 'jewellery' => $jewellery, 'inputs' => $inputs, 'premiums' => $premiumCount, 'staff' => User::where('role', 'rates')->count()];
     }
 
+    /**
+     * Fills in what the Live Rates board needs beyond the bar premiums, from the older board's figures, and only where nothing is set yet:
+     *   Rawa and Tezabi raw rates, the premium of each gold size tab (the "difference" between tola and gram rates the board always had),
+     *   and the premium of the silver 10 tola packing row. Safe to run again: it never overwrites a value someone has entered.
+     *
+     * @return array<string, mixed>
+     */
+    public static function upgradeBoard(): array
+    {
+        $was = Setting::get(RateEngine::SETTING, 'legacy');
+        Setting::set(RateEngine::SETTING, 'legacy');   // read the older board for a moment, then put things back
+        RateEngine::forget();
+        try {
+            $board = app(LiveRates::class)->board();
+        } finally {
+            Setting::set(RateEngine::SETTING, $was);
+            RateEngine::forget();
+        }
+        $tola = RateEngine::tolaGrams();
+        $report = ['rawa' => null, 'tezabi' => null, 'gold_sizes' => 0, 'silver_pack' => null];
+
+        $perTola = fn (?array $row) => $row && (float) $row['_live_buy'] > 0
+            ? round((float) $row['_live_buy'] / ProductPricing::weightInGrams((float) $row['quantity'], $row['unit']) * $tola, 2) : null;
+        foreach ([RateEngine::EXTRA['gold_rawa'] + [2 => 'gold_rawa', 3 => MetalRate::RAWA_KEY, 4 => 'rawa'], RateEngine::EXTRA['silver_tezabi'] + [2 => 'silver_tezabi', 3 => MetalRate::SILVER_PRICE_KEY, 4 => 'tezabi']] as [$metal, $label, $key, $legacyKey, $name]) {
+            if ((float) (RateInput::where('key', $key)->value('raw_per_tola') ?? 0) > 0) {
+                continue;
+            }
+            $raw = $perTola($board->firstWhere('key', $legacyKey));
+            if ($raw) {
+                RateInput::updateOrCreate(['key' => $key], ['metal' => $metal, 'label' => $label, 'raw_per_tola' => $raw]);
+                $report[$name] = $raw;
+            }
+        }
+
+        BarPricing::sync();
+        $goldRows = $board->where('metal', 'gold')->where('raw', false)->values();
+        $rates = [];
+        foreach ($goldRows as $r) {
+            $g = ProductPricing::weightInGrams((float) $r['quantity'], $r['unit']);
+            if ((float) $r['buy'] > 0 && $g > 0) {
+                $rates[] = ['per_gram' => (float) $r['buy'] / $g, 'grams' => $g, 'note' => '', 'key' => $r['key'], 'label' => $r['size'], 'price' => (float) $r['buy']];
+            }
+        }
+        foreach (array_keys(RateEngine::SIZES) as $size) {
+            $row = BarPremium::where('metal', 'gold')->where('weight_key', 'rate:'.$size)->first();
+            $picked = ProductPricing::pickRate($rates, RateEngine::sizeGrams($size));
+            if (! $row || ! $picked || $row->type !== 'none' || (float) $row->value !== 0.0) {
+                continue;
+            }
+            $live = (float) (collect($goldRows)->firstWhere('key', $picked['key'])['_live_buy'] ?? 0);
+            $pct = $live > 0 ? round(((float) $picked['price'] / $live - 1) * 100, 4) : 0.0;
+            $own = MetalRate::where('key', $picked['key'])->first();
+            if ($own && $own->premium_type === 'percent' && abs($pct - (float) $own->premium_value) < 0.01) {
+                $pct = (float) $own->premium_value;
+            }
+            if (abs($pct) > 1e-9) {
+                $row->forceFill(['type' => 'percent', 'value' => $pct])->save();
+                $report['gold_sizes']++;
+            }
+        }
+
+        $pack = $board->firstWhere('key', 'silver_10_tola_qr');
+        $kg = $board->where('metal', 'silver')->where('raw', false)->sortByDesc(fn ($r) => ProductPricing::weightInGrams((float) $r['quantity'], $r['unit']))->first();
+        $row = BarPremium::where('metal', 'silver')->where('weight_key', 'rate:pack10t')->first();
+        if ($pack && $kg && $row && $row->type === 'none' && (float) $row->value === 0.0) {
+            $baseGram = (float) $kg['_live_buy'] / ProductPricing::weightInGrams((float) $kg['quantity'], $kg['unit']);
+            $g = ProductPricing::weightInGrams((float) $pack['quantity'], $pack['unit']);
+            $pct = $baseGram > 0 ? round(((float) $pack['buy'] / $g / $baseGram - 1) * 100, 4) : 0.0;
+            if (abs($pct) > 1e-9) {
+                $row->forceFill(['type' => 'percent', 'value' => $pct])->save();
+                $report['silver_pack'] = $pct;
+            }
+        }
+        BarPricing::forget();
+        RateEngine::forget();
+
+        return $report;
+    }
     /** Puts the older board and premiums back in charge (the central tables keep their data). */
     public static function release(): int
     {

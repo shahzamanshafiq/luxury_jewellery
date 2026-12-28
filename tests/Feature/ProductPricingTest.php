@@ -19,7 +19,7 @@ class ProductPricingTest extends TestCase
     use RefreshDatabase;
     use RestoresOriginalSilverBars;
 
-    protected const TOLA = 11.6638; // config('rates.grams_per_tola')
+    protected const TOLA = 11.664; // config('rates.grams_per_tola')
 
     protected function setUp(): void
     {
@@ -101,7 +101,7 @@ class ProductPricingTest extends TestCase
         $bar = $this->live(['metal' => 'Silver', 'purity' => '999', 'making_percent' => 20]);
         $this->assertEquals(9600, $bar->price);
 
-        // 925 sterling: 10 g × (8000 ÷ 11.6638) × 0.925, plus 40% making and 20% wastage
+        // 925 sterling: 10 g × (8000 ÷ 11.664) × 0.925, plus 40% making and 20% wastage
         $ring = $this->live(['metal' => 'Silver', 'purity' => '925', 'weight' => 10, 'weight_unit' => 'gram', 'making_percent' => 40, 'wastage_percent' => 20]);
         $this->assertEquals(round(8000 / self::TOLA * 10 * 0.925 * 1.6), $ring->price);
     }
@@ -112,7 +112,7 @@ class ProductPricingTest extends TestCase
         $this->assertEqualsWithDelta(self::TOLA, ProductPricing::gramsPerUnit('tola'), 0.00001);
         $this->assertSame(1000.0, ProductPricing::gramsPerUnit('kg'));
         $this->assertEqualsWithDelta(31.1035, ProductPricing::gramsPerUnit('oz'), 0.00001);
-        $this->assertEqualsWithDelta(116.638, ProductPricing::weightInGrams(10, 'tola'), 0.001);
+        $this->assertEqualsWithDelta(116.64, ProductPricing::weightInGrams(10, 'tola'), 0.001);
 
         // The same weight in different units gives the same price.
         $this->setRates(goldTola: 400000);

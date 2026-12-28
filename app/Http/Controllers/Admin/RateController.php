@@ -7,6 +7,7 @@ use App\Models\MetalRate;
 use App\Models\MetalRateChange;
 use App\Models\Setting;
 use App\Services\LiveRates;
+use App\Services\RateEngine;
 use App\Services\ProductPricing;
 use App\Services\SpotRates;
 use Illuminate\Http\RedirectResponse;
@@ -71,7 +72,8 @@ class RateController extends Controller
             'rows.*.key.regex' => 'Keys use lowercase letters, numbers and underscores only, e.g. silver_10_tola_qr.',
         ]);
 
-        $rows = $data['rows'] ?? [];
+        // With the central calculation on, the rate rows are not edited here (they are worked out from the raw rates and the one margin): only the display settings below are saved.
+        $rows = RateEngine::active() ? [] : ($data['rows'] ?? []);
         $existing = MetalRate::whereIn('id', array_filter(array_keys($rows), 'is_numeric'))->get()->keyBy('id');
 
         // Every existing row must be a configured item; new rows need a key no other item has.

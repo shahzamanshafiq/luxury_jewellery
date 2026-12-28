@@ -20,7 +20,7 @@ class MetalPricingTest extends TestCase
 {
     use RefreshDatabase;
 
-    protected const TOLA = 11.6638;
+    protected const TOLA = 11.664;
 
     protected function setUp(): void
     {
@@ -315,7 +315,7 @@ class MetalPricingTest extends TestCase
         $this->rates(406633, 8000);
         $this->save('gold-bars', ['default' => ['type' => 'percent', 'value' => '0.336175']]);
 
-        foreach ([['1-ounce', 1, 'oz', 31.1035], ['half-tola', 0.5, 'tola', 5.8319], ['2-5-grams', 2.5, 'gram', 2.5], ['1-tola', 1, 'tola', 11.6638]] as [$size, $weight, $unit, $grams]) {
+        foreach ([['1-ounce', 1, 'oz', 31.1035], ['half-tola', 0.5, 'tola', 5.832], ['2-5-grams', 2.5, 'gram', 2.5], ['1-tola', 1, 'tola', 11.664]] as [$size, $weight, $unit, $grams]) {
             $bar = $this->bar($size, $weight, $unit);
             $expected = round(406633 / self::TOLA * $grams * (1 + 0.336175 / 100));
             $this->assertEqualsWithDelta($expected, (float) $bar->price, 0.5001, $size);

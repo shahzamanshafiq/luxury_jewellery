@@ -135,6 +135,13 @@ Route::middleware('auth')->group(function () {
 Route::prefix('admin')->name('admin.')->middleware(['auth', 'rates'])->group(function () {
     Route::get('quick-rates', [Admin\RatePremiumController::class, 'quick'])->name('quick-rates');
     Route::post('quick-rates', [Admin\RatePremiumController::class, 'quickUpdate'])->name('quick-rates.update');
+
+    // Live Rates & Bar Pricing: the one page for rates and bar premiums (owner and rate staff; what each may change is checked per action).
+    Route::get('rate-center', [Admin\RateCenterController::class, 'index'])->name('rate-center');
+    Route::get('rate-center/history', [Admin\RateCenterController::class, 'history'])->name('rate-center.history');
+    Route::post('rate-center/preview', [Admin\RateCenterController::class, 'preview'])->middleware('throttle:120,1')->name('rate-center.preview');
+    Route::post('rate-center/rates', [Admin\RateCenterController::class, 'saveRates'])->middleware('throttle:30,1')->name('rate-center.rates');
+    Route::post('rate-center/premiums/{metal}', [Admin\RateCenterController::class, 'savePremiums'])->middleware('throttle:30,1')->name('rate-center.premiums');
 });
 
 Route::prefix('admin')->name('admin.')->middleware(['auth', 'admin'])->group(function () {
@@ -177,7 +184,8 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'admin'])->group(fun
     Route::get('rate-staff', [Admin\RateStaffController::class, 'index'])->name('rate-staff.index');
     Route::post('rate-staff', [Admin\RateStaffController::class, 'store'])->name('rate-staff.store');
     Route::post('rate-staff/{user}/toggle', [Admin\RateStaffController::class, 'toggle'])->name('rate-staff.toggle');
-    Route::post('rate-staff/{user}/password', [Admin\RateStaffController::class, 'password'])->name('rate-staff.password');
+    Route::post('rate-staff/{user}/permissions', [Admin\RateStaffController::class, 'permissions'])->name('rate-staff.permissions');
+        Route::post('rate-staff/{user}/password', [Admin\RateStaffController::class, 'password'])->name('rate-staff.password');
     Route::delete('rate-staff/{user}', [Admin\RateStaffController::class, 'destroy'])->name('rate-staff.destroy');
         Route::get('pricing', [Admin\PricingController::class, 'index'])->name('pricing.index');
 Route::post('pricing/preview', [Admin\PricingController::class, 'preview'])->name('pricing.preview');

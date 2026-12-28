@@ -85,8 +85,8 @@ class SampleCatalogTest extends TestCase
         $tola = Product::where('name', 'ARY Gold Bar 1 Tola')->firstOrFail();
         $this->assertSame('tola', $tola->weight_unit);
         $this->assertEqualsWithDelta(1, (float) $tola->weight, 0.0001);
-        $this->assertEqualsWithDelta(11.6638, $tola->weight_grams, 0.0001);
-        $this->assertEqualsWithDelta(116.638, Product::where('name', 'ARY Gold Bar 10 Tola')->firstOrFail()->weight_grams, 0.001);
+        $this->assertEqualsWithDelta(11.664, $tola->weight_grams, 0.0001);
+        $this->assertEqualsWithDelta(116.64, Product::where('name', 'ARY Gold Bar 10 Tola')->firstOrFail()->weight_grams, 0.001);
         $this->assertEqualsWithDelta(1000, Product::where('name', 'ARY Gold Bar 1 KG')->firstOrFail()->weight_grams, 0.001);
     }
 

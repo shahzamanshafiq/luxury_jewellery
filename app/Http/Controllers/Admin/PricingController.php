@@ -39,6 +39,9 @@ class PricingController extends Controller
     public function update(Request $request, string $tab, ProductPricing $pricing): RedirectResponse
     {
         abort_unless(array_key_exists($tab, self::TABS), 404);
+        if (\App\Services\RateEngine::active() && in_array($tab, ['gold-bars', 'silver-bars'], true)) {
+            return redirect()->route('admin.rate-center')->with('error', 'Bar premiums are no longer set here. Use Live Rates & Bar Pricing: it is the only place a bar premium is changed.');
+        }
         [$section, $label] = self::TABS[$tab];
 
         $config = $this->configFrom($request, $section, validate: true);

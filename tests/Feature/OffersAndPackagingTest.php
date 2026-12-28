@@ -170,7 +170,7 @@ class OffersAndPackagingTest extends TestCase
     {
         $this->assertSame(400.0, $this->evaluate([[$this->goldPiece(10000, 58.32, 'gram'), 1]])['offer_discount']);  // 58.32 g is 5 tola
         $this->assertSame(400.0, $this->evaluate([[$this->goldPiece(10000, 0.059, 'kg'), 1]])['offer_discount']);    // 0.059 kg is 59 g
-        $this->assertSame(0.0, $this->evaluate([[$this->goldPiece(10000, 0.058, 'kg'), 1]])['offer_discount']);     // 58 g is just under 5 tola (58.319 g)
+        $this->assertSame(0.0, $this->evaluate([[$this->goldPiece(10000, 0.058, 'kg'), 1]])['offer_discount']);     // 58 g is just under 5 tola (58.32 g)
         $this->assertSame(400.0, $this->evaluate([[$this->goldPiece(10000, 6, 'tola'), 1]])['offer_discount']);      // heavier is fine
         $this->assertSame(0.0, $this->evaluate([[$this->goldPiece(10000, 4.9, 'tola'), 1]])['offer_discount']);      // lighter is not
     }
@@ -568,7 +568,7 @@ class OffersAndPackagingTest extends TestCase
         $this->assertSame('gold-jewellery', $set->menuGroupSlug());
 
         $qualifying = Product::with('category.parent')->where('metal', 'Gold')->get()
-            ->filter(fn (Product $p) => $p->isGoldJewellery() && $p->weight_grams + 0.005 >= 5 * 11.6638);
+            ->filter(fn (Product $p) => $p->isGoldJewellery() && $p->weight_grams + 0.005 >= 5 * 11.664);
         $this->assertSame([$set->id], $qualifying->pluck('id')->all());
 
         $this->assertSame(1, Category::where('slug', 'sets')->whereHas('parent', fn ($q) => $q->where('slug', 'gold-jewellery'))->first()->products()->where('name', 'like', '%5 Tola%')->count());

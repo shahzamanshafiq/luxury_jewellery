@@ -39,10 +39,10 @@ class RatePagesTest extends TestCase
         $this->board();
         $html = $this->get('/gold-rate')->assertOk()->getContent();
 
-        $perGram = 438993 / 11.6638;
+        $perGram = 438993 / 11.664;
         foreach (['24K' => 1, '22K' => 22 / 24, '21K' => 21 / 24, '18K' => 18 / 24] as $karat => $f) {
             $this->assertStringContainsString($karat.' gold', $html);
-            foreach ([round($perGram * $f * 11.6638), round($perGram * $f * 10), round($perGram * $f)] as $value) {
+            foreach ([round($perGram * $f * 11.664), round($perGram * $f * 10), round($perGram * $f)] as $value) {
                 $this->assertStringContainsString('Rs '.number_format($value), $html, "$karat $value");
             }
         }
@@ -85,10 +85,10 @@ class RatePagesTest extends TestCase
     {
         $this->board();
         $html = $this->get('/silver-rate')->assertOk()->getContent();
-        $perGram = 7996 / 11.6638;
+        $perGram = 7996 / 11.664;
 
         // 1 gram, 5 grams, 10 grams, 1 tola, 10 tola and 1 kg, each from the pure-silver rate per gram.
-        foreach (['1 Gram' => 1, '5 Grams' => 5, '10 Grams' => 10, '1 Tola' => 11.6638, '10 Tola' => 116.638, '1 KG' => 1000] as $label => $grams) {
+        foreach (['1 Gram' => 1, '5 Grams' => 5, '10 Grams' => 10, '1 Tola' => 11.664, '10 Tola' => 116.64, '1 KG' => 1000] as $label => $grams) {
             $this->assertStringContainsString('>'.$label.'<', $html, $label);
             $this->assertStringContainsString('Rs '.number_format(round($perGram * $grams)), $html, $label);
         }
@@ -99,7 +99,7 @@ class RatePagesTest extends TestCase
         $this->assertStringNotContainsString('Sterling silver (925)</th>', $html);
         $this->assertStringNotContainsString('of the base rate', $html);
         $this->assertStringNotContainsString('925 sterling silver rate', $html);
-        $this->assertStringNotContainsString('Rs '.number_format(round($perGram * 0.925 * 11.6638)), $html);
+        $this->assertStringNotContainsString('Rs '.number_format(round($perGram * 0.925 * 11.664)), $html);
     }
 
     public function test_rawa_gold_row_is_hidden_until_it_is_switched_on_then_shows_on_both_pages(): void
@@ -120,7 +120,7 @@ class RatePagesTest extends TestCase
 
         $gold = $this->get('/gold-rate')->assertOk()->getContent();
         $this->assertStringContainsString('Raw gold (Rawa) 24K', $gold);
-        foreach ([402500, round(402500 / 11.6638 * 10), round(402500 / 11.6638)] as $value) {
+        foreach ([402500, round(402500 / 11.664 * 10), round(402500 / 11.664)] as $value) {
             $this->assertStringContainsString('Rs '.number_format($value), $gold);
         }
 
@@ -141,7 +141,7 @@ class RatePagesTest extends TestCase
         LiveRates::forget();
 
         $this->assertSame(438993.0, (float) app(LiveRates::class)->headline('gold')['buy']);
-        $this->assertEqualsWithDelta(438993 / 11.6638, app(ProductPricing::class)->rateFor('Gold')['per_gram'], 0.001);
+        $this->assertEqualsWithDelta(438993 / 11.664, app(ProductPricing::class)->rateFor('Gold')['per_gram'], 0.001);
         $this->assertTrue(collect(app(LiveRates::class)->prices())->firstWhere('key', MetalRate::RAWA_KEY)['raw']);
 
         // And the 24K row of the gold-rate table is unchanged.
@@ -289,7 +289,7 @@ class RatePagesTest extends TestCase
         $this->assertSame(['true', 'false', 'false', 'false'], array_column($m, 1)); // 24K is the default
 
         // The seven weights, in order, and their grams.
-        $tola = 11.6638;
+        $tola = 11.664;
         $grams = [10 * $tola, $tola, 10, 7.5, 5, 2.5, 1];
         preg_match_all('/<li data-w="\d+">\s*<span>([^<]+)<\/span>\s*<b data-w-price>([^<]+)<\/b>/', $html, $rows, PREG_SET_ORDER);
         $this->assertSame(['10 Tola', '1 Tola', '10 Grams', '7.5 Grams', '5 Grams', '2.5 Grams', '1 Gram'], array_column($rows, 1));

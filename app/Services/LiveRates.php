@@ -44,6 +44,11 @@ class LiveRates
      */
     public function board(): Collection
     {
+        // The central calculation (Admin -> Live Rates & Bar Pricing): one margin, per-gram worked out from per-tola, no premium in the rate.
+        if (RateEngine::active()) {
+            return collect(app(RateEngine::class)->boardRows());
+        }
+
         // Cached as a plain array: the cache store refuses to unserialize objects.
         $rows = Cache::remember(self::CACHE_KEY, 60, fn () => MetalRate::active()->ordered()->with('latestChange')->get()
             ->map(fn (MetalRate $r) => [
@@ -184,7 +189,7 @@ class LiveRates
         // The overall time is the older of the two, so it never overstates freshness.
         $times = array_filter([$gold['updated_at'] ?? null, $silver['updated_at'] ?? null]);
 
-        return [
+        $payload = [
             'spot' => [
                 'gold' => $gold,
                 'silver' => $silver,
@@ -196,6 +201,13 @@ class LiveRates
             'poll_seconds' => (int) config('rates.poll_seconds', 30),
             'display' => $this->display(),
         ];
+
+        // Only with the central calculation on: the purity table and the bar premium table. Without it the payload is exactly as before.
+        if (RateEngine::active()) {
+            $payload['central'] = app(RateEngine::class)->publicSnapshot();
+        }
+
+        return $payload;
     }
 
     /**

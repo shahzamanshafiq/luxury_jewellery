@@ -40,6 +40,9 @@
                     <span class="pill">{{ $pendingPay }}</span>
                 @endif
             </a>
+        <a href="{{ route('admin.rate-center') }}" @class(['on' => request()->routeIs('admin.rate-center*')])>
+            Live Rates &amp; Bar Pricing
+        </a>
             <a href="{{ route('admin.rates.index') }}" @class(['on' => request()->routeIs('admin.rates.*')])>
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 17l5-5 4 4 8-8"/><path d="M15 8h5v5"/></svg>
                 Live rates

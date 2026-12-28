@@ -107,16 +107,38 @@ class RateEngine
      *
      * @return array{key: string, label: string, metal: string, raw: float, buy_tola: float, buy_gram: float, sell_tola: float, sell_gram: float, buy_gram_exact: float, sell_gram_exact: float, updated_at: ?\Illuminate\Support\Carbon, updated_by: ?string}|null
      */
-    public function line(string $key): ?array
+    public function line(string $key, bool $shown = false): ?array
     {
         $in = $this->inputs()->get($key);
         if (! $in || (float) $in->raw_per_tola <= 0) {
             return null;
         }
-        return self::compute($key, $in->label, $in->metal, (float) $in->raw_per_tola, self::marginBuy(), self::marginSell()) + [
+        $line = self::compute($key, $in->label, $in->metal, (float) $in->raw_per_tola, self::marginBuy(), self::marginSell()) + [
             'updated_at' => $in->updated_at,
             'updated_by' => $in->editor?->name,
+            'row_premium' => (float) $in->premium_percent,
         ];
+
+        // $shown: the rate as the board shows it, with the row's own hidden premium (per cent) added once to the tola rate.
+        return $shown ? self::withRowPremium($line) : $line;
+    }
+
+    /** The line with its row premium added to the tola rate (and so to every size divided from it). */
+    public static function withRowPremium(array $line): array
+    {
+        $p = (float) ($line['row_premium'] ?? 0);
+        if (abs($p) < 1e-9) {
+            return $line;
+        }
+        $f = 1 + $p / 100;
+        $line['buy_tola'] = round($line['buy_tola'] * $f, 2);
+        $line['sell_tola'] = min($line['buy_tola'], round($line['sell_tola'] * $f, 2));
+        $line['buy_gram'] = self::gramOf($line['buy_tola']);
+        $line['sell_gram'] = self::gramOf($line['sell_tola']);
+        $line['buy_gram_exact'] = $line['buy_tola'] / self::tolaGrams();
+        $line['sell_gram_exact'] = $line['sell_tola'] / self::tolaGrams();
+
+        return $line;
     }
 
     /**
@@ -137,11 +159,11 @@ class RateEngine
         ];
     }
     /** @return array<string, array> the gold categories that have a rate, keyed by input key */
-    public function goldLines(): array
+    public function goldLines(bool $shown = false): array
     {
         $out = [];
         foreach (array_keys(self::GOLD) as $key) {
-            if ($line = $this->line($key)) {
+            if ($line = $this->line($key, $shown)) {
                 $out[$key] = $line;
             }
         }
@@ -221,9 +243,8 @@ class RateEngine
 
             return self::priced($line, $best, $side, BarPricing::premiumFor('silver', $best)) / $best;
         }
-        $size = self::sizeFor($grams);
-
-        return self::priced($line, self::sizeGrams($size), $side, self::ratePremium('gold', $size)) / self::sizeGrams($size);
+        // Gold: the tola rate (with the row's premium) divided: every size is the same per-gram rate.
+        return $line[$side.'_gram_exact'];
     }
 
     /**
@@ -261,13 +282,13 @@ class RateEngine
             ['gold_18k', '18K', null, 'gold_18k', 'size', true],
         ];
         foreach ($goldRows as [$rowKey, $label, $note, $input, $kind, $raw]) {
-            $line = $this->line($input);
+            $line = $this->line($input, $kind !== 'bar');   // the Millat bar takes the 24K rate without the row premium and adds its own bar premium
             if (! $line) {
                 continue;
             }
             foreach (self::SIZES as $size => [$sizeLabel, $g]) {
                 [$unit, $qty] = $size === 'tola' ? ['tola', 1.0] : ($size === '1000' ? ['kg', 1.0] : ['gram', (float) $g]);
-                $premium = $kind === 'bar' ? BarPricing::premiumFor('gold', self::sizeGrams($size)) : self::ratePremium('gold', $size);
+                $premium = $kind === 'bar' ? BarPricing::premiumFor('gold', self::sizeGrams($size)) : null;
                 $make('gold', $rowKey, $label, $note, $sizeLabel, $unit, $qty, $line, $premium, $raw, $size);
             }
         }
@@ -288,7 +309,7 @@ class RateEngine
             }
             $make('silver', 'silver_1kg', '1 KG', null, '1 KG', 'kg', 1.0, $silver, BarPricing::premiumFor('silver', 1000.0), false);
         }
-        if ($tezabi = $this->line('silver_tezabi')) {
+        if ($tezabi = $this->line('silver_tezabi', true)) {
             $make('silver', 'silver_tezabi', 'Tezabi', 'Tezabi', '1 Tola', 'tola', 1.0, $tezabi, null, true);
         }
 

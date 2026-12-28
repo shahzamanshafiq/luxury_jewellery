@@ -221,7 +221,7 @@ class RateTables
     protected function centralGold(): ?array
     {
         $engine = app(RateEngine::class);
-        $lines = $engine->goldLines();
+        $lines = $engine->goldLines(true);
         if (! $lines) {
             return null;
         }

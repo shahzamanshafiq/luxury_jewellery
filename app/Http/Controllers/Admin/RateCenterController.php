@@ -59,8 +59,9 @@ class RateCenterController extends Controller
         $lines = [];
         foreach (RateEngine::GOLD + ['gold_rawa' => ['Rawa', 24], RateEngine::SILVER_KEY => ['Silver 999', 0], 'silver_tezabi' => ['Tezabi', 0]] as $key => [$label, $karat]) {
             $in = $inputs->get($key);
-            $lines[$key] = ($in ? $engine->line($key) : null) ?? ['key' => $key, 'label' => $label, 'metal' => str_starts_with($key, 'gold') ? 'gold' : 'silver', 'raw' => 0.0, 'buy_tola' => 0.0, 'buy_gram' => 0.0, 'sell_tola' => 0.0, 'sell_gram' => 0.0, 'updated_at' => $in?->updated_at, 'updated_by' => $in?->editor?->name];
+            $lines[$key] = ($in ? $engine->line($key, true) : null) ?? ['key' => $key, 'label' => $label, 'metal' => str_starts_with($key, 'gold') ? 'gold' : 'silver', 'raw' => 0.0, 'buy_tola' => 0.0, 'buy_gram' => 0.0, 'sell_tola' => 0.0, 'sell_gram' => 0.0, 'updated_at' => $in?->updated_at, 'updated_by' => $in?->editor?->name];
             $lines[$key]['raw_now'] = (float) ($in?->raw_per_tola ?? 0);
+            $lines[$key]['row_now'] = (float) ($in?->premium_percent ?? 0);
         }
 
         $bars = ['gold' => BarPricing::table('gold'), 'silver' => BarPricing::table('silver')];
@@ -101,9 +102,12 @@ class RateCenterController extends Controller
         $buyM = is_numeric($request->input('margin_buy')) ? (float) $request->input('margin_buy') : RateEngine::marginBuy();
         $sellM = is_numeric($request->input('margin_sell')) ? (float) $request->input('margin_sell') : RateEngine::marginSell();
         $lines = [];
+        $plain = [];   // without the row premium: what bars and jewellery are priced from
         foreach ($engine->inputs() as $key => $in) {
             $raw = is_numeric($request->input("raw.$key")) ? (float) $request->input("raw.$key") : (float) $in->raw_per_tola;
-            $lines[$key] = $raw > 0 ? RateEngine::compute($key, $in->label, $in->metal, $raw, $buyM, $sellM) : null;
+            $prem = is_numeric($request->input("row_premium.$key")) ? (float) $request->input("row_premium.$key") : (float) $in->premium_percent;
+            $plain[$key] = $raw > 0 ? RateEngine::compute($key, $in->label, $in->metal, $raw, $buyM, $sellM) : null;
+            $lines[$key] = $plain[$key] ? RateEngine::withRowPremium($plain[$key] + ['row_premium' => $prem]) : null;
         }
 
         $bars = [];
@@ -114,7 +118,7 @@ class RateCenterController extends Controller
                     $overrides[(string) $key] = ['type' => $p['type'], 'value' => (float) $p['value']];
                 }
             }
-            $bars[$metal] = $lines[$baseKey] ? array_merge(BarPricing::table($metal, false, $lines[$baseKey]['buy_gram_exact'], $overrides), BarPricing::rateTable($metal, $lines[$baseKey]['buy_gram_exact'], $overrides)) : [];
+            $bars[$metal] = $plain[$baseKey] ? array_merge(BarPricing::table($metal, false, $plain[$baseKey]['buy_gram_exact'], $overrides), BarPricing::rateTable($metal, $plain[$baseKey]['buy_gram_exact'], $overrides)) : [];
         }
 
         return response()->json(['lines' => $lines, 'bars' => $bars]);
@@ -131,6 +135,8 @@ class RateCenterController extends Controller
             'raw.*' => ['nullable', 'numeric', 'min:0', 'max:100000000'],
             'margin_buy' => ['nullable', 'numeric', 'between:-50,100'],
             'margin_sell' => ['nullable', 'numeric', 'between:-50,100'],
+            'row_premium' => ['array'],
+            'row_premium.*' => ['nullable', 'numeric', 'between:-50,100'],
             'orig' => ['array'],
             'stone' => ['nullable', 'array', 'max:30'],
             'stone.*.label' => ['nullable', 'string', 'max:120'],
@@ -203,14 +209,44 @@ class RateCenterController extends Controller
             $changes[] = ['margin', $field, $label, $now, $new];
         }
 
+        // The hidden premium (per cent) of each row: 24K, 22K, 21K, 18K, Rawa (gold) and Tezabi (silver).
+        foreach (array_keys(RateEngine::GOLD + RateEngine::EXTRA) as $key) {
+            $field = $data['row_premium'][$key] ?? null;
+            if ($field === null || $field === '' || $key === RateEngine::SILVER_KEY) {
+                continue;
+            }
+            $in = $inputs->get($key);
+            if (! $in) {
+                continue;
+            }
+            $new = round((float) $field, 4);
+            $now = (float) $in->premium_percent;
+            $was = isset($orig['row_premium'][$key]) ? round((float) $orig['row_premium'][$key], 4) : $now;
+            if (abs($new - $was) < 1e-6 || abs($new - $now) < 1e-6) {
+                continue;
+            }
+            $label = $in->label.' premium';
+            if (abs($now - $was) >= 1e-6) {
+                $conflicts["row_premium.$key"] = $this->conflictMessage('row_premium', $key, $label);
+                continue;
+            }
+            if (abs($new - $now) > self::CONFIRM_PREMIUM_POINTS) {
+                $big[] = $label.' moves from '.$now.'% to '.$new.'%';
+            }
+            $changes[] = ['row_premium', $key, $label, $now, $new];
+        }
         // Stone / diamond rate rows (only when the person may change rates and actually changed something).
         $stoneRows = $this->stoneRows($data['stone'] ?? null, $errors);
         $norm = fn (array $rows) => array_map(fn ($r) => ['label' => (string) $r['label'], 'low' => (int) $r['low'], 'high' => (int) $r['high'], 'unit' => (string) ($r['unit'] ?? 'carat')], array_values($rows));
         $stoneChanged = $stoneRows !== null && $norm($stoneRows) !== $norm(DiamondRates::stored()['rows']);
 
-        foreach ($changes as [$scope]) {
+        foreach ($changes as [$scope, $subject]) {
             // permissions are checked on the server, whatever the page showed
-            $need = $scope === 'raw_rate' ? 'rates' : 'margin';
+            $need = match ($scope) {
+                'raw_rate' => 'rates',
+                'row_premium' => str_starts_with($subject, 'gold') ? 'gold_premiums' : 'silver_premiums',
+                default => 'margin',
+            };
             abort_unless($user->canRate($need), 403, 'You are not allowed to change this.');
         }
         if ($stoneChanged) {
@@ -230,7 +266,9 @@ class RateCenterController extends Controller
         DB::transaction(function () use ($changes, $user, $stoneChanged, $stoneRows, $data) {
             $via = $user->isRateStaff() ? 'staff' : 'admin';
             foreach ($changes as [$scope, $subject, $label, $before, $after]) {
-                if ($scope === 'raw_rate') {
+                if ($scope === 'row_premium') {
+                    RateInput::where('key', $subject)->update(['premium_percent' => $after, 'updated_by' => $user->id]);
+                } elseif ($scope === 'raw_rate') {
                     $meta = RateEngine::GOLD[$subject] ?? [RateEngine::EXTRA[$subject][1] ?? 'Silver 999'];
                     RateInput::updateOrCreate(['key' => $subject], ['metal' => str_starts_with($subject, 'gold') ? 'gold' : 'silver', 'label' => $meta[0], 'raw_per_tola' => $after, 'updated_by' => $user->id]);
                 } else {

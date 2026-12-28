@@ -195,31 +195,6 @@ class CentralRates
         }
 
         BarPricing::sync();
-        $goldRows = $board->where('metal', 'gold')->where('raw', false)->values();
-        $rates = [];
-        foreach ($goldRows as $r) {
-            $g = ProductPricing::weightInGrams((float) $r['quantity'], $r['unit']);
-            if ((float) $r['buy'] > 0 && $g > 0) {
-                $rates[] = ['per_gram' => (float) $r['buy'] / $g, 'grams' => $g, 'note' => '', 'key' => $r['key'], 'label' => $r['size'], 'price' => (float) $r['buy']];
-            }
-        }
-        foreach (array_keys(RateEngine::SIZES) as $size) {
-            $row = BarPremium::where('metal', 'gold')->where('weight_key', 'rate:'.$size)->first();
-            $picked = ProductPricing::pickRate($rates, RateEngine::sizeGrams($size));
-            if (! $row || ! $picked || $row->type !== 'none' || (float) $row->value !== 0.0) {
-                continue;
-            }
-            $live = (float) (collect($goldRows)->firstWhere('key', $picked['key'])['_live_buy'] ?? 0);
-            $pct = $live > 0 ? round(((float) $picked['price'] / $live - 1) * 100, 4) : 0.0;
-            $own = MetalRate::where('key', $picked['key'])->first();
-            if ($own && $own->premium_type === 'percent' && abs($pct - (float) $own->premium_value) < 0.01) {
-                $pct = (float) $own->premium_value;
-            }
-            if (abs($pct) > 1e-9) {
-                $row->forceFill(['type' => 'percent', 'value' => $pct])->save();
-                $report['gold_sizes']++;
-            }
-        }
 
         $pack = $board->firstWhere('key', 'silver_10_tola_qr');
         $kg = $board->where('metal', 'silver')->where('raw', false)->sortByDesc(fn ($r) => ProductPricing::weightInGrams((float) $r['quantity'], $r['unit']))->first();

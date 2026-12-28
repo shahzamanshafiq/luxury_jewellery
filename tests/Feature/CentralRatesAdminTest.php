@@ -408,4 +408,43 @@ class CentralRatesAdminTest extends TestCase
         $this->assertSame(34550, $feed->json('gold.rows.0.per_gram'));
         $this->assertSame(8080, $feed->json('silver.per_tola'));
     }
+
+    public function test_a_row_premium_is_set_next_to_its_raw_rate_and_moves_that_row_at_every_size(): void
+    {
+        $this->rates($this->admin, [], null, null, ['row_premium' => ['gold_22k' => 2]])->assertSessionHasNoErrors();
+
+        $this->assertSame(2.0, (float) RateInput::where('key', 'gold_22k')->value('premium_percent'));
+        $rows = collect($this->getJson('/rates/live')->json('prices'))->where('row', 'gold_22k')->keyBy('tab');
+        $this->assertEquals(round(365750 * 1.01 * 1.02), $rows['tola']['buy']);
+        $this->assertEquals(round(365750 * 1.01 * 1.02 / 11.664 * 5), $rows['5']['buy']);
+        $this->assertSame(1, RateAudit::where('scope', 'row_premium')->count());
+        $this->assertSame(0.0, (float) RateInput::where('key', 'gold_24k')->value('premium_percent'));
+    }
+
+    public function test_a_row_premium_needs_the_premium_permission_not_just_the_rates_one(): void
+    {
+        $ratesOnly = $this->staff(['view', 'rates']);
+        $this->rates($ratesOnly, [], null, null, ['row_premium' => ['gold_22k' => 2]])->assertForbidden();
+        $this->assertSame(0.0, (float) RateInput::where('key', 'gold_22k')->value('premium_percent'));
+
+        RateInput::create(['key' => 'silver_tezabi', 'metal' => 'silver', 'label' => 'Tezabi', 'raw_per_tola' => 7000]);
+        RateEngine::forget();
+        $gold = $this->staff(['view', 'gold_premiums'], 'g@test.com');
+        $this->rates($gold, [], null, null, ['row_premium' => ['gold_22k' => 2]])->assertSessionHasNoErrors();
+        $this->rates($gold, [], null, null, ['row_premium' => ['silver_tezabi' => 2]])->assertForbidden();   // silver rows need the silver permission
+    }
+
+    public function test_a_large_row_premium_change_needs_the_tick(): void
+    {
+        $this->rates($this->admin, [], null, null, ['row_premium' => ['gold_24k' => 9]])->assertSessionHas('confirm_needed');
+        $this->assertSame(0.0, (float) RateInput::where('key', 'gold_24k')->value('premium_percent'));
+        $this->rates($this->admin, [], null, null, ['row_premium' => ['gold_24k' => 9], 'confirm' => 1])->assertSessionHasNoErrors();
+        $this->assertSame(9.0, (float) RateInput::where('key', 'gold_24k')->value('premium_percent'));
+    }
+
+    public function test_the_dashboard_has_no_size_premium_table_for_gold_any_more(): void
+    {
+        $this->actingAs($this->admin)->get(route('admin.rate-center', ['tab' => 'gold']))->assertOk()
+            ->assertDontSee('Rate premium by size')->assertSee('ARY Millat bar premium by weight')->assertSee('Premium %');
+    }
 }

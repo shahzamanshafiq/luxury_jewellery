@@ -117,9 +117,6 @@ class BarPricing
         }
         // The premiums of the rate board itself: one per size tab for gold (24K, 22K, 21K, 18K and Rawa rows) and one for the silver 10 tola packing row.
         $rateRows = [];
-        foreach (RateEngine::SIZES as $size => [$label]) {
-            $rateRows[] = ['gold', 'rate:'.$size, RateEngine::sizeGrams($size), $label.' rate'];
-        }
         $rateRows[] = ['silver', 'rate:pack10t', 10 * RateEngine::tolaGrams(), '10 Tola QR Packaging'];
         foreach ($rateRows as [$metal, $key, $grams, $label]) {
             $row = BarPremium::firstOrCreate(['metal' => $metal, 'weight_key' => $key], ['grams' => $grams, 'label' => $label, 'type' => 'none', 'value' => 0]);
@@ -137,6 +134,9 @@ class BarPricing
      */
     public static function rateTable(string $metal, ?float $baseGram = null, array $overrides = []): array
     {
+        if ($metal === 'gold') {
+            return [];   // gold rows carry a premium of their own per row (24K, 22K ...), not one per size
+        }
         $engine = app(RateEngine::class);
         $base = $baseGram !== null ? ['buy_gram_exact' => $baseGram] : $engine->base($metal);
         $rows = [];

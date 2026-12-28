@@ -103,22 +103,22 @@
             @csrf
             <h2>Raw market rates</h2>
             <div class="card">
-                <p class="muted" style="margin:0 0 10px">Type the <b>raw market rate per tola</b>. The margin is added <b>once</b> to the tola rate, and the gram rate is the final tola rate ÷ {{ rtrim(rtrim(number_format($tolaGrams, 4), '0'), '.') }} g. Nothing else is added.</p>
+                <p class="muted" style="margin:0 0 10px">Type the <b>raw market rate per tola</b> for each row. The margin is added once, then the row's own <b>premium %</b> (hidden from customers), and the gram, 10 gram and every other size is the final tola rate divided: ÷ {{ rtrim(rtrim(number_format($tolaGrams, 4), '0'), '.') }} g per tola. The ARY Millat row and bars have their own premium by weight in the Gold and Silver tabs.</p>
                 <div class="scroll"><table class="stack">
-                    <thead><tr><th>Category</th><th class="n">Raw rate / tola</th><th class="n">Final / tola</th><th class="n">Final / gram</th><th>Updated</th></tr></thead>
+                    <thead><tr><th>Category</th><th class="n">Raw rate / tola</th><th class="n">Premium %</th><th class="n">Final / tola</th><th class="n">Final / gram</th><th>Updated</th></tr></thead>
                     <tbody>
                     @foreach ($lines as $key => $l)
                         <tr>
                             <th scope="row" style="color:var(--ink);font-size:15px;text-transform:none;letter-spacing:0">{{ ['silver_999' => 'Silver 999', 'silver_tezabi' => 'Tezabi silver', 'gold_rawa' => 'Rawa (raw gold)'][$key] ?? $l['label'].' gold' }}</th>
                             <td class="n" data-label="Raw rate / tola"><input class="num" type="number" step="any" min="0" inputmode="decimal" name="raw[{{ $key }}]" value="{{ old("raw.$key", $dot($l['raw_now'])) }}" data-raw="{{ $key }}" aria-label="Raw rate per tola, {{ $l['label'] }}" @disabled(! $can('rates'))></td>
-                            <td class="n" data-label="Final / tola" data-final-tola="{{ $key }}">{{ $l['buy_tola'] > 0 ? $rs($l['buy_tola'], 2) : '—' }}</td>
+                            <td class="n" data-label="Premium %">@if ($key === 'silver_999')<span class="muted">per bar weight</span>@else<input class="num" type="number" step="any" inputmode="decimal" name="row_premium[{{ $key }}]" value="{{ old("row_premium.$key", $dot($l['row_now'])) }}" data-rowprem="{{ $key }}" aria-label="Hidden premium percent, {{ $l['label'] }}" @disabled(! $can(str_starts_with($key, 'gold') ? 'gold_premiums' : 'silver_premiums'))>@endif</td>                            <td class="n" data-label="Final / tola" data-final-tola="{{ $key }}">{{ $l['buy_tola'] > 0 ? $rs($l['buy_tola'], 2) : '—' }}</td>
                             <td class="n" data-label="Final / gram" data-final-gram="{{ $key }}">{{ $l['buy_gram'] > 0 ? $rs($l['buy_gram'], 2) : '—' }}</td>
                             <td class="muted">{{ $when($l['updated_at']) }}@if ($l['updated_by'])<br>{{ $l['updated_by'] }}@endif</td>
                         </tr>
                     @endforeach
                     </tbody>
                 </table></div>
-                @foreach ($lines as $key => $l)<input type="hidden" name="orig[raw][{{ $key }}]" value="{{ $dot($l['raw_now']) }}">@endforeach
+                @foreach ($lines as $key => $l)<input type="hidden" name="orig[raw][{{ $key }}]" value="{{ $dot($l['raw_now']) }}"><input type="hidden" name="orig[row_premium][{{ $key }}]" value="{{ $dot($l['row_now']) }}">@endforeach
             </div>
 
             <h2>Global margin</h2>
@@ -222,7 +222,7 @@
     let timer = null, seq = 0;
     const collect = () => {
         const fd = new FormData();
-        document.querySelectorAll('[data-form=rates] [name^="raw["], [data-form=rates] [name=margin_buy], [data-form=rates] [name=margin_sell]').forEach(i => { if (!i.disabled) fd.append(i.name, i.value); });
+        document.querySelectorAll('[data-form=rates] [name^="raw["], [data-form=rates] [name^="row_premium["], [data-form=rates] [name=margin_buy], [data-form=rates] [name=margin_sell]').forEach(i => { if (!i.disabled) fd.append(i.name, i.value); });
         ['gold', 'silver'].forEach(m => document.querySelectorAll('[data-form=' + m + '] [data-bar]').forEach(tr => {
             const k = tr.dataset.bar, t = tr.querySelector('[data-ptype]'), v = tr.querySelector('[data-pvalue]');
             fd.append('premium[' + m + '][' + k + '][type]', t.value); fd.append('premium[' + m + '][' + k + '][value]', t.value === 'none' ? 0 : (v.value || 0));

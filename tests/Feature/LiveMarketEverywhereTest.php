@@ -101,7 +101,7 @@ class LiveMarketEverywhereTest extends TestCase
         $this->assertEquals(3638.55, $m['gold']['ask']);
         $this->assertEquals(42.45, $m['silver']['price']);
         $this->assertEquals(round(3636.55 / config('rates.grams_per_troy_ounce'), 4), $m['gold']['per_gram']);
-        $this->assertEquals(round(3636.55 / config('rates.grams_per_troy_ounce') * 11.6638, 2), $m['gold']['per_tola']);
+        $this->assertEquals(round(3636.55 / config('rates.grams_per_troy_ounce') * 11.664, 2), $m['gold']['per_tola']);
         $this->assertIsArray($m['gold']['history']);
         $this->assertArrayHasKey('change_pct', $m['gold']);
         $this->assertNotNull($m['updated_at']);

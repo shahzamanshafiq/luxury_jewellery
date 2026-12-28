@@ -419,14 +419,14 @@ class SeoTest extends TestCase
         $this->assertStringContainsString('Gold Rate (Per Tola)', $gold);
         $this->assertStringContainsString('Gold Rate (Per Gram)', $gold);
         $this->assertStringContainsString('Rs. 400,000', $gold);   // per tola, as on the board
-        $this->assertStringContainsString('Rs. 34,294', $gold);    // per gram: 400,000 ÷ 11.6638
+        $this->assertStringContainsString('Rs. 34,294', $gold);    // per gram: 400,000 ÷ 11.664
         $this->assertStringNotContainsString('Silver Rate (Per Tola)', $gold);
 
         $silver = $this->page(route('product.show', Product::where('name', '925 Sterling Silver Classic Band Ring')->firstOrFail()))['html'];
         $this->assertStringContainsString('Today\'s Silver Rate', $silver);
         $this->assertStringContainsString('Silver Rate (Per Tola)', $silver);
         $this->assertStringContainsString('Rs. 8,000', $silver);
-        $this->assertStringContainsString('Rs. 686', $silver);     // 8,000 ÷ 11.6638
+        $this->assertStringContainsString('Rs. 686', $silver);     // 8,000 ÷ 11.664
         $this->assertStringNotContainsString('Gold Rate (Per Tola)', $silver);
     }
 

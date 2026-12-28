@@ -6,12 +6,12 @@
 @php $tz = 'Asia/Karachi'; @endphp
 <div class="adm-toolbar">
     <span style="color:var(--moss);font-size:13.5px;line-height:1.6">
-        The people who update the daily rate premiums from their phones. Each has their own sign-in. It opens <b>only the phone page</b>, never the rest of the admin,
-        and every change they make is recorded under their name.
+        The people who update the daily rates from their phones. Each has their own sign-in. It opens <b>only Live Rates &amp; Bar Pricing</b>, never the rest of the admin,
+        and every change they make is recorded under their name. <b>You decide what each person may change</b>: nobody gets full access automatically.
     </span>
     <span style="display:flex;gap:10px;flex-wrap:wrap">
-        <a href="{{ route('admin.rate-premium.history') }}" class="btn-sm ghost">Change history</a>
-        <a href="{{ route('admin.quick-rates') }}" class="btn-sm ghost">Open the phone page</a>
+        <a href="{{ route('admin.rate-center', ['tab' => 'history']) }}" class="btn-sm ghost">Change history</a>
+        <a href="{{ route('admin.rate-center') }}" class="btn-sm ghost">Open Live Rates &amp; Bar Pricing</a>
     </span>
 </div>
 
@@ -29,12 +29,18 @@
             <label>Email (their sign-in)<input type="email" name="email" value="{{ old('email') }}" required maxlength="190" autocomplete="off"></label>
             <label>Phone (optional)<input name="phone" value="{{ old('phone') }}" maxlength="40" autocomplete="off"></label>
             <label>Password (at least 8)<input type="text" name="password" required minlength="8" maxlength="100" autocomplete="off"></label>
-            <button class="btn-sm" type="submit">Add person</button>
         </div>
-    </form>
+        <fieldset style="border:1px solid var(--line,#e4dccb);border-radius:10px;padding:10px 14px;margin:14px 0 0">
+            <legend style="font-size:13px;padding:0 6px">What can this person change? (they can always see the rates)</legend>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:6px 18px">
+                @foreach (\App\Models\User::RATE_PERMISSIONS as $perm => $label)
+                    @continue($perm === 'view')
+                    <label style="display:flex;gap:8px;font-size:13.5px"><input type="checkbox" name="permissions[]" value="{{ $perm }}" @checked(in_array($perm, old('permissions', []), true))> {{ $label }}</label>
+                @endforeach
+            </div>
+        </fieldset>    </form>
     <p class="muted" style="font-size:12.5px;line-height:1.7;margin:14px 0 0">
-        They sign in at <b>{{ url('/login') }}</b>, tick <b>Keep me signed in</b> and are taken straight to the phone page. A rate-updater can move a rate at most
-        {{ \App\Http\Controllers\Admin\RatePremiumController::STAFF_LIMIT_PERCENT }}% from the live rate; you have no limit. Use a different password for each person.
+        They sign in at <b>{{ url('/login') }}</b>, tick <b>Keep me signed in</b> and are taken straight to Live Rates &amp; Bar Pricing. Staff can move a raw rate at most {{ \App\Http\Controllers\Admin\RateCenterController::STAFF_RATE_LIMIT_PERCENT }}% at once; you have no limit. Large changes always ask for a confirmation tick. Use a different password for each person.
     </p>
 </div>
 
@@ -52,7 +58,7 @@
                         <tr>
                             <th scope="row" style="font-weight:500">{{ $u->name }}@if ($u->phone)<div class="muted" style="font-size:12px;font-weight:400">{{ $u->phone }}</div>@endif</th>
                             <td>{{ $u->email }}</td>
-                            <td>@if ($l){{ $l->created_at->timezone($tz)->format('j M, g:i A') }}<div class="muted" style="font-size:12px">{{ $l->lineName() }}</div>@else<span class="muted">none yet</span>@endif</td>
+                            <td>@if ($l){{ $l->created_at->timezone($tz)->format('j M, g:i A') }}<div class="muted" style="font-size:12px">{{ $l->label }}</div>@else<span class="muted">none yet</span>@endif</td>
                             <td class="num">{{ $last[$u->id]->lines ?? 0 }}</td>
                             <td>@if ($u->is_blocked)<span class="muted">Paused</span>@else Active @endif</td>
                             <td>
@@ -66,7 +72,18 @@
                                 </span>
                             </td>
                         </tr>
-                    @endforeach
+                        <tr>
+                            <td colspan="6" style="background:#faf6ec">
+                                <form method="POST" action="{{ route('admin.rate-staff.permissions', $u) }}" style="display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center">@csrf
+                                    <b style="font-size:13px">Can change:</b>
+                                    @foreach (\App\Models\User::RATE_PERMISSIONS as $perm => $label)
+                                        @continue($perm === 'view')
+                                        <label style="display:flex;gap:6px;font-size:13px"><input type="checkbox" name="permissions[]" value="{{ $perm }}" @checked($u->canRate($perm))> {{ $label }}</label>
+                                    @endforeach
+                                    <button class="btn-sm ghost" type="submit">Save permissions</button>
+                                </form>
+                            </td>
+                        </tr>                    @endforeach
                 </tbody>
             </table>
         </div>

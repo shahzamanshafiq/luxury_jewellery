@@ -45,3 +45,34 @@ Artisan::command('products:reprice', function (ProductPricing $pricing) {
 $every = max(1, min(60, (int) config('rates.fetch_every_minutes', 1)));
 Schedule::command('rates:fetch')->cron("*/{$every} * * * *")->withoutOverlapping(10);
 Schedule::command('rates:prune')->dailyAt('03:30');
+
+// Central rates (Admin -> Live Rates & Bar Pricing): switch the site over from the older price board without moving a price, and back.
+Artisan::command('rates:adopt-central {--force : Read the older board again even if the central rates are already on} {--dry-run : Work everything out and report it, then undo it (nothing is kept)}', function () {
+    try {
+        $r = \App\Services\CentralRates::adopt((bool) $this->option('force'), (bool) $this->option('dry-run'));
+    } catch (\RuntimeException $e) {
+        $this->error($e->getMessage());
+
+        return 1;
+    }
+    $this->info('Central rates are on. Raw rates per tola: '.collect($r['inputs'])->map(fn ($v, $k) => "$k ".number_format($v))->implode(', '));
+    $this->line("Bar premiums: {$r['premiums']} weights. Live-rate products: {$r['before']}; repriced: {$r['changed']}; price moved by Rs. 1 or more: {$r['moved']} (of them bars: {$r['bars_moved']}).");
+    foreach ($r['jewellery'] as $section => $pct) {
+        $this->line('Jewellery premium started at '.$pct.'% for '.str_replace('_', ' ', $section).' (Admin -> Metal pricing) to keep today\'s prices.');
+    }
+    $this->line('Price change by group (how many products, how many moved, average and largest change):');
+    foreach ($r['groups'] as $name => $g) {
+        $this->line(sprintf('  %-18s %4d products  %4d moved  avg %+6.2f%%  largest %+6.2f%%', $name, $g['products'], $g['moved'], $g['avg_pct'], $g['max_pct']));
+    }
+    foreach ($r['samples'] as $s) {
+        $this->line(sprintf('  %-42s %-15s %12s -> %12s', substr($s['name'], 0, 42), $s['group'], number_format($s['before']), number_format($s['after'])));
+    }
+    if ($r['dry_run']) {
+        $this->warn('DRY RUN: nothing was changed.');
+    }
+})->purpose('Start the central live-rate calculation from what the rates board shows today (no price moves)');
+
+Artisan::command('rates:release-central', function () {
+    $n = \App\Services\CentralRates::release();
+    $this->info("The older rates board and premiums are back in charge ($n live-rate products repriced). The central tables keep their data.");
+})->purpose('Put the older rates board back in charge of prices (the central data is kept)');

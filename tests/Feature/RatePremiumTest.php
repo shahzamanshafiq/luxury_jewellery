@@ -19,7 +19,7 @@ class RatePremiumTest extends TestCase
 {
     use RefreshDatabase;
 
-    protected const TOLA = 11.6638;
+    protected const TOLA = 11.664;
 
     protected function setUp(): void
     {
@@ -452,14 +452,14 @@ class RatePremiumTest extends TestCase
     public function test_pick_rate_chooses_the_largest_row_not_heavier_than_the_weight_and_skips_packaging_variants(): void
     {
         $rows = [
-            ['grams' => 11.6638, 'per_gram' => 1, 'note' => '', 'key' => 'a'],
-            ['grams' => 116.638, 'per_gram' => 2, 'note' => 'QR Packaging', 'key' => 'b'],
-            ['grams' => 116.638, 'per_gram' => 3, 'note' => '999', 'key' => 'c'],
+            ['grams' => 11.664, 'per_gram' => 1, 'note' => '', 'key' => 'a'],
+            ['grams' => 116.64, 'per_gram' => 2, 'note' => 'QR Packaging', 'key' => 'b'],
+            ['grams' => 116.64, 'per_gram' => 3, 'note' => '999', 'key' => 'c'],
             ['grams' => 1000.0, 'per_gram' => 4, 'note' => '', 'key' => 'd'],
         ];
         $this->assertSame('a', ProductPricing::pickRate($rows, 5)['key']);          // below every row: the smallest
-        $this->assertSame('a', ProductPricing::pickRate($rows, 11.6638)['key']);
-        $this->assertSame('c', ProductPricing::pickRate($rows, 116.638)['key']);    // not the packaging variant
+        $this->assertSame('a', ProductPricing::pickRate($rows, 11.664)['key']);
+        $this->assertSame('c', ProductPricing::pickRate($rows, 116.64)['key']);    // not the packaging variant
         $this->assertSame('c', ProductPricing::pickRate($rows, 500)['key']);
         $this->assertSame('d', ProductPricing::pickRate($rows, 1000)['key']);
         $this->assertNull(ProductPricing::pickRate([], 5));

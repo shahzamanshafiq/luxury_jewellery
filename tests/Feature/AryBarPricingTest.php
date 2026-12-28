@@ -26,9 +26,9 @@ class AryBarPricingTest extends TestCase
     /** slug => [weight in grams, packaging per piece] */
     protected const BARS = [
         'ary-gold-bar-1-gram' => [1, 3500], 'ary-gold-bar-25-grams' => [2.5, 3500], 'ary-gold-bar-5-grams' => [5, 3500], 'ary-gold-bar-10-grams' => [10, 3500],
-        'ary-gold-bar-50-grams' => [50, 3500], 'ary-gold-bar-1-ounce' => [31.1034768, 3500], 'ary-gold-bar-half-tola' => [5.8319, 3500],
-        'ary-gold-bar-1-tola' => [11.6638, 3500], 'ary-gold-bar-2-tola' => [23.3276, 3500], 'ary-gold-bar-5-tola' => [58.319, 3500],
-        'ary-gold-bar-10-tola' => [116.638, 0], 'gold-bar-1-kg' => [1000, 0],
+        'ary-gold-bar-50-grams' => [50, 3500], 'ary-gold-bar-1-ounce' => [31.1035, 3500], 'ary-gold-bar-half-tola' => [5.832, 3500],
+        'ary-gold-bar-1-tola' => [11.664, 3500], 'ary-gold-bar-2-tola' => [23.328, 3500], 'ary-gold-bar-5-tola' => [58.32, 3500],
+        'ary-gold-bar-10-tola' => [116.64, 0], 'gold-bar-1-kg' => [1000, 0],
     ];
 
     protected function setUp(): void
@@ -75,7 +75,7 @@ class AryBarPricingTest extends TestCase
     {
         $this->assertEqualsWithDelta(408000, $this->price('ary-gold-bar-1-tola'), 0.5);
 
-        $perGram = 406633 / 11.6638;
+        $perGram = 406633 / 11.664;
         foreach (self::BARS as $slug => [$grams]) {
             $gold = $perGram * $grams;
             $price = $this->price($slug);
@@ -138,7 +138,7 @@ class AryBarPricingTest extends TestCase
         $this->rate(420000);
         $this->assertEqualsWithDelta(420000 * 1.00336175, $this->price('ary-gold-bar-1-tola'), 1);
         $this->assertEqualsWithDelta(420000 * 1.00336175 * 10, $this->price('ary-gold-bar-10-tola'), 5);
-        $this->assertEqualsWithDelta(420000 / 11.6638 * 1000 * 1.00336175, $this->price('gold-bar-1-kg'), 50);
+        $this->assertEqualsWithDelta(420000 / 11.664 * 1000 * 1.00336175, $this->price('gold-bar-1-kg'), 50);
 
         $this->rate(380000);
         $this->assertEqualsWithDelta(380000 * 1.00336175 * 5, $this->price('ary-gold-bar-5-tola'), 3);
@@ -159,7 +159,7 @@ class AryBarPricingTest extends TestCase
         // One change moves every bar by the same percentage.
         $this->post('/admin/pricing/gold-bars', $this->gold(['value' => '2.5']))->assertSessionHas('success');
         foreach (self::BARS as $slug => [$grams]) {
-            $this->assertEqualsWithDelta(406633 / 11.6638 * $grams * 1.025, $this->price($slug), 2, $slug);
+            $this->assertEqualsWithDelta(406633 / 11.664 * $grams * 1.025, $this->price($slug), 2, $slug);
         }
         $this->post('/admin/pricing/gold-bars', $this->gold(['value' => '1001']))->assertSessionHasErrors();
         $this->post('/admin/pricing/gold-bars', $this->gold(['value' => '-1']))->assertSessionHasErrors('default.value');
@@ -196,12 +196,12 @@ class AryBarPricingTest extends TestCase
         $oldGoldBar = Product::create(['category_id' => $group('gold-bars', '1-gram')->id, 'name' => 'Some other gold bar', 'slug' => 'other-gold-bar', 'metal' => 'Gold', 'purity' => '24K', 'weight' => 1, 'weight_unit' => 'gram', 'pricing_method' => 'live', 'premium_mode' => 'custom', 'premium_value' => 4, 'stock' => 5, 'is_active' => true, 'price' => 1]);
 
         // Jewellery (22K, outside the 24K rule): its own making and premium, never the bar premium.
-        $this->assertEqualsWithDelta(406633 / 11.6638 * 5 * (22 / 24) * 1.13, (float) $ring->fresh()->price, 3);
+        $this->assertEqualsWithDelta(406633 / 11.664 * 5 * (22 / 24) * 1.13, (float) $ring->fresh()->price, 3);
         $this->assertNull($ring->packagingCharge());
         $this->assertEquals(9000, (float) $silver->price);
 
         // A bar with its own premium keeps it, and the store-wide packaging charge.
-        $this->assertEqualsWithDelta(406633 / 11.6638 * 1.04, (float) $oldGoldBar->fresh()->price, 1);
+        $this->assertEqualsWithDelta(406633 / 11.664 * 1.04, (float) $oldGoldBar->fresh()->price, 1);
         $this->assertNull($oldGoldBar->packaging_fee);
         $this->assertEquals(3500, $oldGoldBar->packagingCharge());
         $this->assertEquals(3500, $this->packaging(['other-gold-bar' => 1])['fee']);

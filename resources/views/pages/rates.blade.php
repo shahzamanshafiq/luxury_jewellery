@@ -58,6 +58,10 @@
         </div>
     </section>
 
+    @if (! empty($snapshot['central']))
+    {{-- 2 · Live rates by purity and the bar premium table (central calculation) --}}
+    @include('partials.central-rates', ['snapshot' => $snapshot])
+    @else
     {{-- 2 · Rupee rate boards ---------------------------------------------------- --}}
     <section class="rate-boards" aria-label="Rupee rates">
         <div class="container">
@@ -101,7 +105,7 @@
                 <dl class="rates-legend">
                     <div><dt>Buy</dt><dd>the price you pay us</dd></div>
                     <div><dt>Sell</dt><dd>the price we pay you</dd></div>
-                    <div><dt>Spot</dt><dd>international market price; rupee figures use today's dollar rate and 11.6638 g per tola</dd></div>
+                    <div><dt>Spot</dt><dd>international market price; rupee figures use today's dollar rate and 11.664 g per tola</dd></div>
                 </dl>
                 <p class="rates-note">{{ setting('rates_note', 'Rates are indicative and move with the market. Your final price is confirmed when you place your order.') }}</p>
                 <div class="rates-cta">
@@ -111,6 +115,7 @@
             </div>
         </div>
     </section>
+    @endif
 </div>
 
 {{-- Below the boards: gold bars, silver bars and the diamond guide. Real products only; diamond figures are indicative and sourced. --}}

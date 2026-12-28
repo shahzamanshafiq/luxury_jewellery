@@ -15,6 +15,9 @@
 @endphp
 
 @section('content')
+@if (\App\Services\RateEngine::active())
+    <div class="reject-note" style="margin-bottom:16px;background:#fff7e6;border-color:#ecd9a8;color:#6a4a12"><b>Rates and bar premiums are now set in <a href="{{ route('admin.rate-center') }}">Live Rates &amp; Bar Pricing</a>.</b> The gold and silver rates and every bar premium come from there, so changes made on this page no longer move any price.</div>
+@endif
 <div class="adm-toolbar">
     <span style="color:var(--moss);font-size:13.5px">Spot prices come from the market. Each buy and sell price is either <b>Auto</b> (follows spot, plus your margin) or <b>Manual</b> (exactly what you type).</span>
     <a href="{{ route('rates.index') }}" target="_blank" class="btn-sm ghost">View rates page ↗</a>

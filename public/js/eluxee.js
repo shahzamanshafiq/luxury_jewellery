@@ -529,7 +529,7 @@ if (ratesSource) {
 // fails, or the saved rate is older than data-stale-hours, the last rate stays with a note.
 document.querySelectorAll('[data-rate-box]').forEach(box => {
   const metal = box.dataset.metal;
-  const tolaGrams = parseFloat(box.dataset.tolaGrams) || 11.6638;
+  const tolaGrams = parseFloat(box.dataset.tolaGrams) || 11.664;
   const staleMs = (parseFloat(box.dataset.staleHours) || 24) * 3600 * 1000;
   const note = box.querySelector('[data-rate-note]');
   const time = box.querySelector('[data-rate-time]');

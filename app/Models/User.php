@@ -15,7 +15,7 @@ class User extends Authenticatable
     use HasFactory, Notifiable;
 
     protected $fillable = [
-        'name', 'email', 'password', 'phone', 'role', 'is_blocked',
+        'name', 'email', 'password', 'phone', 'role', 'is_blocked', 'rate_permissions',
     ];
 
     protected $hidden = [
@@ -25,6 +25,7 @@ class User extends Authenticatable
     protected function casts(): array
     {
         return [
+            'rate_permissions' => 'array',
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'is_blocked' => 'boolean',
@@ -43,6 +44,31 @@ class User extends Authenticatable
     }
 
     /** Admins and rate-updaters may change the rate premiums. */
+    /** What a rate-staff account may do in Admin -> Live Rates & Bar Pricing. The owner (admin) may do everything. */
+    public const RATE_PERMISSIONS = [
+        'view' => 'See the rates and bar prices',
+        'rates' => 'Update the raw 24K, 22K, 21K, 18K and silver rates',
+        'margin' => 'Change the global margin',
+        'gold_premiums' => 'Change gold bar premiums',
+        'silver_premiums' => 'Change silver bar premiums',
+        'history' => 'See the rate-change history',
+    ];
+
+    /** @return array<int, string> */
+    public function ratePermissions(): array
+    {
+        if ($this->isAdmin()) {
+            return array_keys(self::RATE_PERMISSIONS);
+        }
+
+        return $this->isRateStaff() ? array_values(array_intersect(array_keys(self::RATE_PERMISSIONS), (array) $this->rate_permissions)) : [];
+    }
+
+    public function canRate(string $permission): bool
+    {
+        return in_array($permission, $this->ratePermissions(), true);
+    }
+
     public function canUpdateRates(): bool
     {
         return $this->isAdmin() || $this->isRateStaff();

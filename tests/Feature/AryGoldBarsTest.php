@@ -135,7 +135,7 @@ class AryGoldBarsTest extends TestCase
         }
         $price = fn (string $slug) => (float) Product::where('slug', $slug)->first()->price;
 
-        $perGram = 400000 / 11.6638 * 1.00336175; // gold value plus the common ARY premium
+        $perGram = 400000 / 11.664 * 1.00336175; // gold value plus the common ARY premium
         $this->assertEqualsWithDelta($perGram * 1, $price('ary-gold-bar-1-gram'), 2);
         $this->assertEqualsWithDelta($perGram * 50, $price('ary-gold-bar-50-grams'), 2);
         $this->assertEqualsWithDelta(400000 * 1.00336175, $price('ary-gold-bar-1-tola'), 2);
@@ -178,7 +178,7 @@ class AryGoldBarsTest extends TestCase
         $this->assertSame('ary-gold-bar-5-grams-updated', $product->slug); // renaming also renames the address
         $slug = $product->slug;
         $base['name'] = $product->name;
-        $this->assertEqualsWithDelta(400000 / 11.6638 * 5 * 1.02, (float) $product->price, 3);
+        $this->assertEqualsWithDelta(400000 / 11.664 * 5 * 1.02, (float) $product->price, 3);
 
         // Change the photo from the admin.
         $this->put('/admin/products/'.$slug, ['image_file' => UploadedFile::fake()->image('new.jpg', 600, 600)] + $base)->assertRedirect();

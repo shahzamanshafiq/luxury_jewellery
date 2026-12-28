@@ -66,5 +66,5 @@ return [
     ],
 
     'grams_per_troy_ounce' => 31.1035,
-    'grams_per_tola' => 11.6638,
+    'grams_per_tola' => 11.664,
 ];

@@ -213,6 +213,10 @@ use App\Models\Product;
      */
     public function breakdown(Product $product, ?array $rates = null, ?array $configs = null): ?array
     {
+        if (RateEngine::active()) {
+            return $this->centralBreakdown($product, $configs);
+        }
+
         $metal = ucfirst(strtolower((string) $product->metal));
         if (! in_array($metal, ['Gold', 'Silver'], true) || $product->weight === null || (float) $product->weight <= 0) {
             return null;
@@ -288,6 +292,101 @@ use App\Models\Product;
             'percent' => $base > 0 ? $extra / $base * 100 : 0.0,
             'extra' => $extra,
             'final' => $final,
+        ];
+    }
+    /**
+     * The price of a product under the central calculation (see RateEngine and BarPricing):
+     *
+     *   Gold bars / silver bars   base metal value (final 24K or 999 per-gram rate x weight) + the premium set for that weight
+     *   Gold jewellery            the karat's own final rate x weight; the 24K rule (21K by default) uses the 24K rate; no premium
+     *   Silver jewellery          the 999 rate x weight x purity; no premium
+     *   Anything else             rate x weight x purity, plus the product's own making and wastage
+     *
+     * A bar premium is never added to jewellery, and the rate itself carries no premium, so nothing is added twice.
+     * The packaging charge is not part of the price (it is added in the cart). Rounded to the whole rupee once, at the end.
+     */
+    protected function centralBreakdown(Product $product, ?array $configs = null): ?array
+    {
+        $metal = ucfirst(strtolower((string) $product->metal));
+        if (! in_array($metal, ['Gold', 'Silver'], true) || $product->weight === null || (float) $product->weight <= 0) {
+            return null;
+        }
+
+        $engine = app(RateEngine::class);
+        $group = $product->pricingGroup();
+        $isBar = in_array($group, ['gold_bar', 'silver_bar'], true);
+        $grams = self::weightInGrams((float) $product->weight, $product->weight_unit ?: 'gram');
+        $purity = self::purityFactor($metal, $product->purity);
+        $karat = MetalPricing::karatOf($product->purity);
+
+        // Jewellery keeps its own settings (Admin -> Metal pricing -> Gold / Silver jewellery): the 24K rule and the jewellery premium.
+        $section = ['gold_jewellery' => 'gold_jewellery', 'silver_jewellery' => 'silver_jewellery'][$group] ?? null;
+        $config = $section ? ($configs[$section] ?? MetalPricing::get($section)) : null;
+        $rule24k = $group === 'gold_jewellery' && $config && $config['special_enabled'] && $karat !== null && in_array($karat, $config['karats'], true);
+        if ($group === 'silver_jewellery' && $config && ! $config['use_purity']) {
+            $purity = 1.0;
+        }
+
+        if ($metal === 'Silver') {
+            $line = $engine->silverLine();
+        } elseif ($isBar || $rule24k) {
+            $line = $engine->line('gold_24k');
+            $purity = $rule24k ? 1.0 : $purity;
+        } else {
+            // A karat with a rate of its own is priced from it; any other purity from the 24K rate times its share of gold.
+            $own = $karat ? $engine->line('gold_'.strtolower($karat)) : null;
+            if ($own) {
+                $line = $own;
+                $purity = 1.0;
+            } else {
+                $line = $engine->line('gold_24k');
+            }
+        }
+        if ($purity === null || $line === null) {
+            return null;
+        }
+
+        $base = $line['buy_gram_exact'] * $grams * $purity;
+
+        $oldStyle = $group === 'other' || ($group === 'gold_jewellery' && ! $rule24k);
+        $makingAmount = $oldStyle ? $base * (float) $product->making_percent / 100 : 0.0;
+        $wastageAmount = $oldStyle ? $base * (float) $product->wastage_percent / 100 : 0.0;
+
+        if ($isBar) {
+            // A bar's premium is the one for its weight (BarPricing): nothing else is added to a bar.
+            $bar = BarPricing::premiumFor($metal, $grams);
+            $premiumAmount = $bar ? $bar->amount($base) : 0.0;
+            $premium = ['type' => $bar?->type ?? 'none', 'value' => (float) ($bar?->value ?? 0), 'unit' => 'piece', 'source' => 'bar'];
+            $premiumText = $bar ? $bar->describe() : 'none';
+        } else {
+            // Jewellery and everything else: the product's own premium or the jewellery section's, as before. Never a bar premium.
+            $premium = MetalPricing::resolve($product, $config, $grams, useSectionDefault: ! $oldStyle);
+            $premiumAmount = MetalPricing::amount($premium, $base, $grams);
+            $premiumText = MetalPricing::describe($premium);
+        }
+        $extra = $makingAmount + $wastageAmount + $premiumAmount;
+
+        return [
+            'metal' => $metal,
+            'group' => $group,
+            'rule_24k' => $rule24k,
+            'rate_label' => $line['label'],
+            'rate_price' => $line['buy_tola'],
+            'rate_per_gram' => $line['buy_gram_exact'],
+            'grams' => $grams,
+            'purity_factor' => $purity,
+            'base' => $base,
+            'making' => $makingAmount,
+            'wastage' => $wastageAmount,
+            'premium' => $premiumAmount,
+            'premium_type' => $premium['type'],
+            'premium_value' => $premium['value'],
+            'premium_unit' => $premium['unit'],
+            'premium_source' => $premium['source'],
+            'premium_text' => $premiumText,
+            'percent' => $base > 0 ? $extra / $base * 100 : 0.0,
+            'extra' => $extra,
+            'final' => round($base + $extra),
         ];
     }
     /** Final price at the current rates, or null when it can't be worked out. */

@@ -13,6 +13,9 @@
 @endphp
 
 @section('content')
+@if (\App\Services\RateEngine::active())
+    <div class="reject-note" style="margin-bottom:16px;background:#fff7e6;border-color:#ecd9a8;color:#6a4a12"><b>Rates and bar premiums are now set in <a href="{{ route('admin.rate-center') }}">Live Rates &amp; Bar Pricing</a>.</b> The gold and silver rates and every <b>bar</b> premium come from there, so the gold-bar and silver-bar tabs on this page no longer move any price. The <b>jewellery</b> tabs still work here.</div>
+@endif
 <div class="adm-toolbar">
     <span style="display:flex;gap:10px;flex-wrap:wrap">
         @foreach ($tabs as $slug => [$sec, $name])

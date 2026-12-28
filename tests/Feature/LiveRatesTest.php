@@ -91,9 +91,9 @@ class LiveRatesTest extends TestCase
             ])->json();
 
         $this->assertSame(4130.5, $json['spot']['gold']['bid_usd_oz']);
-        // Ounce → gram uses 31.1035 g; gram → tola 11.6638 g.
+        // Ounce → gram uses 31.1035 g; gram → tola 11.664 g.
         $this->assertEquals(round(4130.5 / 31.1035 * 276.77), $json['spot']['gold']['pkr_per_gram']);
-        $this->assertEquals(round(4130.5 / 31.1035 * 11.6638 * 276.77), $json['spot']['gold']['pkr_per_tola']);
+        $this->assertEquals(round(4130.5 / 31.1035 * 11.664 * 276.77), $json['spot']['gold']['pkr_per_tola']);
 
         // Check 3: QR Packaging and 999 are separate items with their own keys and prices.
         $prices = collect($json['prices'])->keyBy('key');
@@ -154,7 +154,7 @@ class LiveRatesTest extends TestCase
         app(SpotRates::class)->fetch();
 
         $prices = collect($this->getJson('/rates/live')->json('prices'))->keyBy('key');
-        $tola = 4000 / 31.1035 * 11.6638 * 280;
+        $tola = 4000 / 31.1035 * 11.664 * 280;
         $this->assertEquals(round($tola * 1.02), $prices['gold_1_tola']['buy']);
         $this->assertEquals(round($tola * 1.01), $prices['gold_1_tola']['sell']);
         $this->assertTrue($prices['gold_1_tola']['auto']);
@@ -169,7 +169,7 @@ class LiveRatesTest extends TestCase
         $this->travel(5)->minutes();
         $this->fakeProvider(gold: 3500, silver: 50, pkr: 280);
         app(SpotRates::class)->fetch();
-        $expected = round(3500 / 31.1035 * 11.6638 * 280 * 1.02);
+        $expected = round(3500 / 31.1035 * 11.664 * 280 * 1.02);
         $row = collect($this->getJson('/rates/live')->json('prices'))->firstWhere('key', 'gold_1_tola');
         $this->assertEquals($expected, $row['buy']);
         $this->assertLessThan(0, $row['change']);
@@ -188,13 +188,13 @@ class LiveRatesTest extends TestCase
 
         $this->fakeProvider(gold: 4000, silver: 50, pkr: 280);
         $this->artisan('rates:fetch')->assertSuccessful();
-        $this->assertEquals(round(4000 / 31.1035 * 11.6638 * 280 * 1.02), (float) $product->fresh()->price);
+        $this->assertEquals(round(4000 / 31.1035 * 11.664 * 280 * 1.02), (float) $product->fresh()->price);
 
         // The market moves; the next scheduled fetch moves the product price with the board.
         $this->travel(5)->minutes();
         $this->fakeProvider(gold: 3500, silver: 50, pkr: 280);
         $this->artisan('rates:fetch')->assertSuccessful();
-        $this->assertEquals(round(3500 / 31.1035 * 11.6638 * 280 * 1.02), (float) $product->fresh()->price);
+        $this->assertEquals(round(3500 / 31.1035 * 11.664 * 280 * 1.02), (float) $product->fresh()->price);
     }
 
     public function test_auto_priced_item_uses_grams_for_every_unit(): void
@@ -206,7 +206,7 @@ class LiveRatesTest extends TestCase
         $prices = collect($this->getJson('/rates/live')->json('prices'))->keyBy('key');
         $gram = 50 / 31.1035 * 280;
         $this->assertEquals(round($gram * 1000), $prices['silver_1_kg']['buy']);
-        $this->assertEquals(round($gram * 5 * 11.6638), $prices['silver_5_tola_bar']['sell']);
+        $this->assertEquals(round($gram * 5 * 11.664), $prices['silver_5_tola_bar']['sell']);
     }
 
     public function test_auto_priced_item_shows_the_saved_price_until_spot_and_dollar_rate_exist(): void
@@ -231,7 +231,7 @@ class LiveRatesTest extends TestCase
         $rate = MetalRate::where('key', 'gold_1_tola')->first();
         $this->assertSame('auto', $rate->pricing);
         $this->assertEquals(2.5, $rate->buy_margin);
-        $expected = round(4000 / 31.1035 * 11.6638 * 280 * 1.025);
+        $expected = round(4000 / 31.1035 * 11.664 * 280 * 1.025);
         $this->assertEquals($expected, collect($this->getJson('/rates/live')->json('prices'))->firstWhere('key', 'gold_1_tola')['buy']);
         // The switch is in the audit trail with the price it gave; other rows are not.
         $this->assertSame(1, MetalRateChange::count());
@@ -284,7 +284,7 @@ class LiveRatesTest extends TestCase
         $this->assertEquals(3537.90, $gold['price']);
         $this->assertSame('kitco.com', $gold['source']);
         // Rupee figures on the spot card use the same price as the headline.
-        $this->assertEquals(round(3537.90 / 31.1035 * 11.6638 * 280), $gold['pkr_per_tola']);
+        $this->assertEquals(round(3537.90 / 31.1035 * 11.664 * 280), $gold['pkr_per_tola']);
         $this->get('/rates')->assertSee('$3,537.90');
         $this->assertEquals(41.12, $this->getJson('/rates/live')->json('spot.silver.price'));
         Http::assertNotSent(fn ($request) => str_contains($request->url(), 'gold-api'));

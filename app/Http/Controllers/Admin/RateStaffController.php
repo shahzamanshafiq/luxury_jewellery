@@ -21,8 +21,8 @@ class RateStaffController extends Controller
     public function index(): View
     {
         $staff = User::where('role', 'rates')->orderBy('name')->get();
-        $last = RatePremiumChange::selectRaw('user_id, max(id) as last_id, count(*) as lines')->whereIn('user_id', $staff->pluck('id'))->groupBy('user_id')->get()->keyBy('user_id');
-        $lastAt = RatePremiumChange::whereIn('id', $last->pluck('last_id'))->get()->keyBy('user_id');
+        $last = \App\Models\RateAudit::selectRaw('user_id, max(id) as last_id, count(*) as lines')->whereIn('user_id', $staff->pluck('id'))->groupBy('user_id')->get()->keyBy('user_id');
+        $lastAt = \App\Models\RateAudit::whereIn('id', $last->pluck('last_id'))->get()->keyBy('user_id');
 
         return view('admin.rate-staff', ['staff' => $staff, 'last' => $last, 'lastAt' => $lastAt]);
     }
@@ -34,11 +34,26 @@ class RateStaffController extends Controller
             'email' => ['required', 'email', 'max:190', Rule::unique('users', 'email')],
             'phone' => ['nullable', 'string', 'max:40'],
             'password' => ['required', 'string', 'min:8', 'max:100'],
+            'permissions' => ['nullable', 'array'],
+            'permissions.*' => ['string', Rule::in(array_keys(User::RATE_PERMISSIONS))],
         ]);
 
-        User::create($data + ['role' => 'rates']);
+        // A new person can only see the rates until the owner ticks more: nobody gets full access automatically.
+        $permissions = array_values(array_unique(array_merge(['view'], $data['permissions'] ?? [])));
+        unset($data['permissions']);
+        User::create($data + ['role' => 'rates', 'rate_permissions' => $permissions]);
 
         return back()->with('success', $data['name'].' can now sign in at the login page and will land on the phone page. Give them the email and password you just set.');
+    }
+
+    /** What this person may change in Live Rates & Bar Pricing. Checked again on the server for every save. */
+    public function permissions(Request $request, User $user): RedirectResponse
+    {
+        abort_unless($user->isRateStaff(), 404);
+        $data = $request->validate(['permissions' => ['nullable', 'array'], 'permissions.*' => ['string', Rule::in(array_keys(User::RATE_PERMISSIONS))]]);
+        $user->forceFill(['rate_permissions' => array_values(array_unique(array_merge(['view'], $data['permissions'] ?? [])))])->save();
+
+        return back()->with('success', 'Permissions saved for '.$user->name.'.');
     }
 
     public function toggle(User $user): RedirectResponse

@@ -31,14 +31,22 @@ class RatePremiumController extends Controller
     /** The furthest a rate-updater account may move a final rate from the live rate (an owner has no limit). */
     public const STAFF_LIMIT_PERCENT = 10;
 
-    public function index(LiveRates $live): View
+    public function index(LiveRates $live): View|RedirectResponse
     {
+        if (\App\Services\RateEngine::active()) {
+            return redirect()->route('admin.rate-center')->with('success', 'Rates and bar premiums are now set in Live Rates & Bar Pricing.');
+        }
+
         return view('admin.rate-premium', $this->boardData($live));
     }
 
     /** The phone page: the same premiums as index(), laid out for a small screen with big buttons. */
-    public function quick(Request $request, LiveRates $live): View
+    public function quick(Request $request, LiveRates $live): View|RedirectResponse
     {
+        if (\App\Services\RateEngine::active()) {
+            return redirect()->route('admin.rate-center')->with('success', 'Rates and bar premiums are now set in Live Rates & Bar Pricing.');
+        }
+
         return view('admin.quick-rates', $this->boardData($live) + [
             'recent' => RatePremiumChange::with('user')->latest('id')->limit(8)->get(),
             'isStaff' => $request->user()->isRateStaff(),
@@ -94,6 +102,10 @@ class RatePremiumController extends Controller
     /** The full Rate premium page: every line is saved as sent. */
     public function update(Request $request, LiveRates $live, ProductPricing $pricing): RedirectResponse
     {
+        if (\App\Services\RateEngine::active()) {
+            return redirect()->route('admin.rate-center')->with('error', 'Premiums are no longer set on this page. Use Live Rates & Bar Pricing: it is the only place rates and bar premiums are changed.');
+        }
+
         $data = $request->validate($this->rules(), $this->messages());
 
         $plan = $this->plan($data, $live, guardEither: false, cap: false);
@@ -110,6 +122,10 @@ class RatePremiumController extends Controller
      */
     public function quickUpdate(Request $request, LiveRates $live, ProductPricing $pricing): RedirectResponse
     {
+        if (\App\Services\RateEngine::active()) {
+            return redirect()->route('admin.rate-center')->with('error', 'Premiums are no longer set on this page. Use Live Rates & Bar Pricing: it is the only place rates and bar premiums are changed.');
+        }
+
         $data = $request->validate($this->rules(), $this->messages());
         $user = $request->user();
         $orig = $data['orig'] ?? [];

@@ -111,6 +111,10 @@ class RateTables
     /** @return array{updated_at: ?Carbon, stale: bool, source: string, rows: array<int, array>}|null  null when the board has no gold price */
     public function gold(): ?array
     {
+        if (RateEngine::active()) {
+            return $this->centralGold();
+        }
+
         $rows = array_map(fn ($k) => [$k, $k.' gold', $k], self::KARATS);
 
         $table = $this->build('Gold', $rows, fn ($label, $purity) => ProductPricing::purityFactor('gold', $purity));
@@ -124,6 +128,10 @@ class RateTables
     /** @return array{updated_at: ?Carbon, stale: bool, source: string, rows: array<int, array>}|null */
     public function silver(): ?array
     {
+        if (RateEngine::active()) {
+            return $this->centralSilver();
+        }
+
         $rows = array_map(fn ($s) => [$s[1], $s[0], $s[1]], self::SILVER);
 
         $table = $this->build('Silver', $rows, fn ($label, $purity) => ProductPricing::purityFactor('silver', $purity));
@@ -188,5 +196,66 @@ class RateTables
             'tola_grams' => $tola,
             'rows' => $rows,
         ];
+    }
+
+    /** The weights the calculator and the size tables list, each priced from one exact per-gram rate: [label, grams, price]. */
+    protected function sizesAt(float $gramExact, array $weights): array
+    {
+        return array_map(fn ($w) => ['label' => $w[0], 'grams' => $w[1], 'price' => round($gramExact * $w[1])], $weights);
+    }
+
+    protected function centralMeta(?array $line): array
+    {
+        $updated = $line['updated_at']?->copy()->timezone('Asia/Karachi');
+
+        return [
+            'updated_at' => $updated,
+            'stale' => $updated === null || $updated->lt(now()->subHours((int) config('rates.stale_after_hours', 24))),
+            'tola_grams' => RateEngine::tolaGrams(),
+        ];
+    }
+
+    /** Gold by karat, each from its own raw rate with the one margin added once and the gram rate taken from the final tola rate. */
+    protected function centralGold(): ?array
+    {
+        $engine = app(RateEngine::class);
+        $lines = $engine->goldLines();
+        if (! $lines) {
+            return null;
+        }
+        $rows = [];
+        foreach ($lines as $key => $l) {
+            $rows[] = [
+                'key' => $l['label'], 'label' => $l['label'], 'factor' => RateEngine::GOLD[$key][1] / 24,
+                'raw' => $l['raw'], 'tola' => round($l['buy_tola']), 'tola_exact' => $l['buy_tola'],
+                'ten_gram' => round($l['buy_gram_exact'] * 10), 'gram' => round($l['buy_gram_exact']), 'gram_exact' => $l['buy_gram'],
+                'sell_tola' => round($l['sell_tola']), 'sell_gram' => round($l['sell_gram_exact']),
+                'weights' => $this->sizesAt($l['buy_gram_exact'], self::weights()),
+            ];
+        }
+        $base = $lines['gold_24k'] ?? reset($lines);
+
+        return ['metal' => 'Gold', 'base_label' => $base['label'], 'base_price' => $base['buy_tola'], 'rows' => $rows, 'rawa' => null] + $this->centralMeta($base);
+    }
+
+    /** Pure silver (999): one rate, every size worked out from the final per-tola rate. */
+    protected function centralSilver(): ?array
+    {
+        $l = app(RateEngine::class)->silverLine();
+        if (! $l) {
+            return null;
+        }
+
+        return [
+            'metal' => 'Silver', 'base_label' => $l['label'], 'base_price' => $l['buy_tola'],
+            'rows' => [[
+                'key' => 'Pure silver (999)', 'label' => 'Pure silver (999)', 'factor' => 1.0, 'raw' => $l['raw'],
+                'tola' => round($l['buy_tola']), 'tola_exact' => $l['buy_tola'], 'ten_gram' => round($l['buy_gram_exact'] * 10),
+                'gram' => round($l['buy_gram_exact']), 'gram_exact' => $l['buy_gram'], 'sell_tola' => round($l['sell_tola']), 'sell_gram' => round($l['sell_gram_exact']),
+                'weights' => [],
+            ]],
+            'sizes' => array_map(fn ($s) => $s + ['price_alt' => null], $this->sizesAt($l['buy_gram_exact'], self::silverSizes())),
+            'has_alt' => false,
+        ] + $this->centralMeta($l);
     }
 }

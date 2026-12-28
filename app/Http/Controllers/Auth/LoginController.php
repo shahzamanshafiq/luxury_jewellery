@@ -44,7 +44,7 @@ class LoginController extends Controller
 
         // A rate-updater account goes straight to the phone page.
         if (Auth::user()->isRateStaff()) {
-            return redirect()->route('admin.quick-rates');
+            return redirect()->route(\App\Services\RateEngine::active() ? 'admin.rate-center' : 'admin.quick-rates');
         }
 
         return redirect()->intended(route('account.dashboard'));

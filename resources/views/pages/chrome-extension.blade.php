@@ -137,11 +137,11 @@
             <p>The LAX Jewellers Live Rates extension does not collect, store or share personal information.</p>
             <ul>
                 <li><b>What it reads.</b> Only the public rates from <code>https://laxjewellers.com/api/v1/rates</code>. It cannot read the pages you visit or your browsing history, and it asks for no access to other websites.</li>
-                <li><b>What it keeps.</b> The last rates it received, saved on your own computer through Chrome's extension storage, so it can show them (marked as not live) if you are offline. Nothing else is saved, and it is removed when you uninstall the extension.</li>
+                <li><b>What it keeps.</b> The last rates it received, saved on your own computer through Chrome's extension storage, so it can show them (marked as not live) if you are offline, and whether you chose PKR or USD. Nothing else is saved, and it is removed when you uninstall the extension.</li>
                 <li><b>What it sends.</b> A request for the rates, like any website visit, which our server sees as an ordinary request (an IP address and the time). The request carries no cookies and no account or personal details.</li>
                 <li><b>Links.</b> The "View All Live Rates" and "Visit LAX Jewellers" links open our website with a small tag that tells us the visit came from the extension. It contains no personal information.</li>
                 <li><b>No third parties.</b> No analytics, no advertising and no outside services are used.</li>
-                <li><b>Permissions.</b> <i>storage</i> (to keep the last rates) and access to <code>laxjewellers.com/api/v1/*</code> (to fetch them). Nothing else.</li>
+                <li><b>Permissions.</b> <i>storage</i> (to keep the last rates and your PKR or USD choice) and access to <code>laxjewellers.com/api/v1/*</code> (to fetch them). Nothing else.</li>
             </ul>
             <p>Questions? <a href="{{ route('page.contact') }}">Contact LAX Jewellers</a> at F-7 Markaz, Islamabad.</p>
         </div>

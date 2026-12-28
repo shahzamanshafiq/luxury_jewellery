@@ -192,3 +192,11 @@ tr.flash-down .rate{color:var(--down);transition:color 1.4s}
   .rates-legend{grid-template-columns:1fr;padding-bottom:20px}
   .rates-cta{justify-content:flex-start;flex-wrap:wrap}
 }
+
+/* ---------- Single live market card on the Gold and Silver rate pages ---------- */
+.rates-hero.spot-band{padding:44px 0 56px}
+.spot-band .rh-kicker{margin-bottom:20px}
+.spot-single{max-width:780px;margin:0 auto}
+.spot-single .spot-card{transition:none}
+.spot-single .spot-card:hover{transform:none}
+@media (max-width:640px){.rates-hero.spot-band{padding:32px 0 40px}.spot-single .spot-card{grid-template-columns:1fr;gap:18px;padding:24px 22px 0}.spot-single .spark{width:calc(100% + 44px);margin-left:-22px}}

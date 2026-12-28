@@ -13,6 +13,9 @@
   const PROD_API = SITE + '/api/v1/rates';
   const UTM = '?utm_source=chrome_extension&utm_medium=popup&utm_campaign=live_rates';
   const CACHE_KEY = 'lax_rates_v1';
+  const PREF_KEY = 'lax_ccy_v1'; // only the choice "PKR" or "USD"
+  let ccy = 'PKR';               // what the rate tables are shown in
+  let shown = null;              // the last payload on screen, so a currency change needs no new request
   const AUTO_REFRESH_MS = 60 * 1000; // while the popup is open
   const REQUEST_TIMEOUT_MS = 10 * 1000;
   const LIVE_MAX_AGE_MIN = 15; // older than this is never labelled "Live"
@@ -31,21 +34,23 @@
 
   // ---------- storage (last good response only) ----------
   const store = {
-    get() {
+    get(key) {
+      key = key || CACHE_KEY;
       return new Promise((resolve) => {
         try {
           if (inExtension && chrome.storage && chrome.storage.local) {
-            chrome.storage.local.get(CACHE_KEY, (r) => resolve((r && r[CACHE_KEY]) || null));
+            chrome.storage.local.get(key, (r) => resolve((r && r[key]) || null));
           } else {
-            resolve(JSON.parse(localStorage.getItem(CACHE_KEY) || 'null'));
+            resolve(JSON.parse(localStorage.getItem(key) || 'null'));
           }
         } catch (e) { resolve(null); }
       });
     },
-    set(value) {
+    set(value, key) {
+      key = key || CACHE_KEY;
       try {
-        if (inExtension && chrome.storage && chrome.storage.local) chrome.storage.local.set({ [CACHE_KEY]: value });
-        else localStorage.setItem(CACHE_KEY, JSON.stringify(value));
+        if (inExtension && chrome.storage && chrome.storage.local) chrome.storage.local.set({ [key]: value });
+        else localStorage.setItem(key, JSON.stringify(value));
       } catch (e) { /* storing is optional */ }
     },
   };
@@ -115,41 +120,96 @@
     n.className = 'notice' + (bad ? ' bad' : '');
   }
 
-  function renderGold(rows) {
+  // ----- the live market (world spot prices in US dollars) -----
+  const fmt2 = (n) => Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const usd = (n, dp) => { const s = document.createDocumentFragment(); s.append(span('cur', '$'), document.createTextNode(dp === 0 ? fmt(n) : fmt2(n))); return s; };
+
+  // The market block is optional: it is used only when its numbers are real numbers.
+  function marketOf(p) {
+    const m = p && p.market;
+    if (!m || typeof m !== 'object') return null;
+    const ok = (s) => s && Number.isFinite(s.price) && Number.isFinite(s.per_gram) && Number.isFinite(s.per_tola);
+    if (!ok(m.gold) && !ok(m.silver)) return null;
+    return { usd_pkr: Number.isFinite(m.usd_pkr) ? m.usd_pkr : null, updated_at: m.updated_at || null, gold: ok(m.gold) ? m.gold : null, silver: ok(m.silver) ? m.silver : null };
+  }
+
+  function spark(svg, history) {
+    const line = svg.querySelector('polyline');
+    const h = Array.isArray(history) ? history.filter(Number.isFinite) : [];
+    if (h.length < 2) { svg.hidden = true; return; }
+    svg.hidden = false;
+    const lo = Math.min.apply(null, h), hi = Math.max.apply(null, h), span_ = hi - lo || 1;
+    line.setAttribute('points', h.map((v, i) => (i * 100 / (h.length - 1)).toFixed(1) + ',' + (24 - ((v - lo) / span_) * 22).toFixed(1)).join(' '));
+  }
+
+  function renderMarket(m) {
+    const card = $('market-card');
+    if (!m) { card.hidden = true; return; }
+    card.hidden = false;
+    [['gold', 'mkt-gold'], ['silver', 'mkt-silver']].forEach(([k, id]) => {
+      const box = $(id), s = m[k];
+      box.hidden = !s;
+      if (!s) return;
+      const price = $(id + '-price'); clear(price); price.append(usd(s.price));
+      const up = !(s.change < 0);
+      const chip = $(id + '-chip');
+      chip.className = 'chip ' + (up ? 'up' : 'down');
+      chip.textContent = (up ? '▲ +$' : '▼ −$') + fmt2(Math.abs(s.change)) + ' (' + fmt2(Math.abs(s.change_pct)) + '%)';
+      $(id + '-sub').textContent = Number.isFinite(s.bid) && Number.isFinite(s.ask) && s.bid !== s.ask ? 'Bid $' + fmt2(s.bid) + ' · Ask $' + fmt2(s.ask) : '24h change';
+      spark($(id + '-spark'), s.history);
+    });
+  }
+
+  // ----- gold, silver, diamond, in PKR (the shop's own rates) or USD (the world market) -----
+  function renderGold(rows, m) {
     const body = $('gold-rows');
     clear(body);
+    $('gold-ccy').textContent = ccy === 'USD' ? 'USD · market' : 'PKR';
     rows.forEach((r) => {
       const tr = document.createElement('tr');
       tr.append(el('td', '', r.karat));
-      const g = document.createElement('td'); g.append(rs(r.per_gram));
-      const t = document.createElement('td'); const b = el('b'); b.append(rs(r.per_tola)); t.append(b);
+      const g = document.createElement('td'), t = document.createElement('td'), b = el('b');
+      if (ccy === 'USD' && m && m.gold) {
+        const f = (parseInt(r.karat, 10) || 24) / 24; // 22K is 22/24 of pure gold, and so on
+        g.append(usd(m.gold.per_gram * f)); b.append(usd(m.gold.per_tola * f));
+      } else { g.append(rs(r.per_gram)); b.append(rs(r.per_tola)); }
+      t.append(b);
       tr.append(g, t);
       body.append(tr);
     });
   }
 
-  function renderSilver(s) {
+  function renderSilver(s, m) {
     $('silver-purity').textContent = s.purity || 'Pure silver (999)';
-    ['silver-gram', 'silver-tola'].forEach((id, i) => { const e = $(id); clear(e); e.append(rs(i === 0 ? s.per_gram : s.per_tola)); });
+    const useUsd = ccy === 'USD' && m && m.silver;
+    ['silver-gram', 'silver-tola'].forEach((id, i) => {
+      const e = $(id); clear(e);
+      if (useUsd) e.append(usd(i === 0 ? m.silver.per_gram : m.silver.per_tola));
+      else e.append(rs(i === 0 ? s.per_gram : s.per_tola));
+    });
   }
 
   const range = (a, b) => { const f = document.createDocumentFragment(); f.append(span('cur', 'PKR'), document.createTextNode(fmt(a) + ' – ' + fmt(b))); return f; };
+  const rangeUsd = (a, b, rate) => { const f = document.createDocumentFragment(); f.append(span('cur', '$'), document.createTextNode(fmt(a / rate) + ' – ' + fmt(b / rate))); return f; };
 
-  function renderDiamond(d) {
+  function renderDiamond(d, m) {
     const card = $('diamond-card');
     if (!d || !Array.isArray(d.rows) || d.rows.length === 0) { card.hidden = true; return; }
+    const rate = ccy === 'USD' && m && m.usd_pkr ? m.usd_pkr : null;
+    if (ccy === 'USD' && !rate) { card.hidden = true; return; } // no dollar rate, so no honest conversion
     card.hidden = false;
     $('diamond-sub').textContent = d.title + (d.updated_on ? ' · ' + d.updated_on : '');
     const head = $('diamond-head'), body = $('diamond-rows');
     clear(head); clear(body);
     const hr = document.createElement('tr');
+    const cell = (lo, hi) => (rate ? rangeUsd(lo, hi, rate) : range(lo, hi));
     if (d.type === 'price_guide') {
       ['Carat', 'Price per carat'].forEach((t) => hr.append(el('th', '', t)));
       head.append(hr);
       d.rows.forEach((r) => {
         const tr = document.createElement('tr');
         tr.append(el('td', '', r.label));
-        const c = document.createElement('td'); c.append(range(r.per_carat_low, r.per_carat_high));
+        const c = document.createElement('td'); c.append(cell(r.per_carat_low, r.per_carat_high));
         tr.append(c); body.append(tr);
       });
     } else {
@@ -158,12 +218,38 @@
       d.rows.forEach((r) => {
         const tr = document.createElement('tr');
         tr.append(el('td', '', r.label));
-        const c = document.createElement('td'); c.append(range(r.low, r.high));
+        const c = document.createElement('td'); c.append(cell(r.low, r.high));
         if (r.unit) c.append(el('small', '', r.unit));
         tr.append(c); body.append(tr);
       });
     }
-    $('diamond-note').textContent = d.note || 'Indicative only. Not a live price.';
+    $('diamond-note').textContent = (d.note || 'Indicative only. Not a live price.') + (rate ? ' Shown in US dollars at Rs ' + fmt2(rate) + ' to the dollar.' : '');
+  }
+
+  // The PKR / USD switch: shown only when the feed has a market price to work from.
+  function syncCurrency(m) {
+    const bar = $('ccy');
+    bar.hidden = !m;
+    if (!m) ccy = 'PKR';
+    ['PKR', 'USD'].forEach((c) => $('ccy-' + c.toLowerCase()).setAttribute('aria-pressed', String(ccy === c)));
+    const b = $('brand-ccy'); b.textContent = ccy; b.title = ccy === 'USD' ? 'US dollars' : 'Pakistani rupees';
+    $('usd-note').hidden = !(ccy === 'USD' && m);
+  }
+
+  function setCurrency(c) {
+    ccy = c;
+    store.set(c, PREF_KEY);
+    if (shown) drawTables(shown.payload);
+  }
+
+  function drawTables(payload) {
+    const m = marketOf(payload);
+    syncCurrency(m);
+    renderMarket(m);
+    renderGold(payload.gold.rows, m);
+    if (payload.silver) renderSilver(payload.silver, m);
+    $('silver-gram').closest('section').hidden = !payload.silver;
+    renderDiamond(payload.diamond, m);
   }
 
   function show(which) {
@@ -175,10 +261,8 @@
 
   function render(payload, opts) {
     opts = opts || {};
-    renderGold(payload.gold.rows);
-    if (payload.silver) renderSilver(payload.silver);
-    $('silver-gram').closest('section').hidden = !payload.silver;
-    renderDiamond(payload.diamond);
+    shown = { payload: payload };
+    drawTables(payload);
     show('rates');
 
     const when = payload.updated_at;
@@ -236,10 +320,14 @@
     }
   }
 
-  document.addEventListener('DOMContentLoaded', () => {
+  document.addEventListener('DOMContentLoaded', async () => {
     $('link-rates').href = SITE + '/rates' + UTM;
     $('link-site').href = SITE + '/' + UTM;
     $('refresh').addEventListener('click', () => refresh(true));
+    $('ccy-pkr').addEventListener('click', () => setCurrency('PKR'));
+    $('ccy-usd').addEventListener('click', () => setCurrency('USD'));
+    const pref = await store.get(PREF_KEY);
+    if (pref === 'USD' || pref === 'PKR') ccy = pref;
     refresh(false);
     setInterval(() => { if (!document.hidden) refresh(true); }, AUTO_REFRESH_MS);
   });

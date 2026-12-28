@@ -17,6 +17,7 @@ When you open it, the extension asks `https://laxjewellers.com/api/v1/rates` for
 ## What it stores
 
 - The last rates it received, saved on your own computer in Chrome's extension storage (`chrome.storage.local`), so it can show them, clearly marked as **not live**, when you are offline.
+- Whether you chose to see rates in **PKR** or **USD** (one word, saved the same way, so the popup opens the way you left it).
 - Nothing else. It is removed when you uninstall the extension. It is never sent anywhere.
 
 ## What it sends
@@ -35,7 +36,7 @@ None. The extension uses no analytics, no advertising, no tracking and no outsid
 
 | Permission | Why |
 |---|---|
-| `storage` | To keep the last received rates for the offline warning |
+| `storage` | To keep the last received rates for the offline warning, and your PKR or USD choice |
 | Access to `https://laxjewellers.com/api/v1/*` | To fetch the rates from our website |
 
 ## Children

@@ -148,7 +148,7 @@ class ChromeExtensionTest extends TestCase
         $res = $this->getJson('/api/v1/rates')->assertOk();
         $body = $res->getContent();
 
-        $this->assertEqualsCanonicalizing(['ok', 'currency', 'tola_grams', 'generated_at', 'updated_at', 'stale', 'stale_after_hours', 'gold', 'silver', 'diamond', 'links'], array_keys($res->json()));
+        $this->assertEqualsCanonicalizing(['ok', 'currency', 'tola_grams', 'generated_at', 'updated_at', 'stale', 'stale_after_hours', 'gold', 'silver', 'market', 'diamond', 'links'], array_keys($res->json()));
         foreach (['Secret Ring', 'email', 'password', 'order', 'customer', 'token'] as $word) {
             $this->assertStringNotContainsStringIgnoringCase($word, $body);
         }

@@ -57,13 +57,14 @@ class RateCenterController extends Controller
 
         $inputs = $engine->inputs();
         $lines = [];
-        foreach (RateEngine::GOLD + [RateEngine::SILVER_KEY => ['Silver 999', 0]] as $key => [$label, $karat]) {
+        foreach (RateEngine::GOLD + ['gold_rawa' => ['Rawa', 24], RateEngine::SILVER_KEY => ['Silver 999', 0], 'silver_tezabi' => ['Tezabi', 0]] as $key => [$label, $karat]) {
             $in = $inputs->get($key);
             $lines[$key] = ($in ? $engine->line($key) : null) ?? ['key' => $key, 'label' => $label, 'metal' => str_starts_with($key, 'gold') ? 'gold' : 'silver', 'raw' => 0.0, 'buy_tola' => 0.0, 'buy_gram' => 0.0, 'sell_tola' => 0.0, 'sell_gram' => 0.0, 'updated_at' => $in?->updated_at, 'updated_by' => $in?->editor?->name];
             $lines[$key]['raw_now'] = (float) ($in?->raw_per_tola ?? 0);
         }
 
         $bars = ['gold' => BarPricing::table('gold'), 'silver' => BarPricing::table('silver')];
+        $rateRows = ['gold' => BarPricing::rateTable('gold'), 'silver' => BarPricing::rateTable('silver')];
 
         return view('admin.rate-center', [
             'user' => $user,
@@ -72,6 +73,7 @@ class RateCenterController extends Controller
             'marginBuy' => RateEngine::marginBuy(),
             'marginSell' => RateEngine::marginSell(),
             'bars' => $bars,
+            'rateRows' => $rateRows,
             'stone' => DiamondRates::stored(),
             'stoneUnits' => DiamondRates::UNITS,
             'tolaGrams' => RateEngine::tolaGrams(),
@@ -112,7 +114,7 @@ class RateCenterController extends Controller
                     $overrides[(string) $key] = ['type' => $p['type'], 'value' => (float) $p['value']];
                 }
             }
-            $bars[$metal] = $lines[$baseKey] ? BarPricing::table($metal, false, $lines[$baseKey]['buy_gram_exact'], $overrides) : [];
+            $bars[$metal] = $lines[$baseKey] ? array_merge(BarPricing::table($metal, false, $lines[$baseKey]['buy_gram_exact'], $overrides), BarPricing::rateTable($metal, $lines[$baseKey]['buy_gram_exact'], $overrides)) : [];
         }
 
         return response()->json(['lines' => $lines, 'bars' => $bars]);
@@ -123,7 +125,7 @@ class RateCenterController extends Controller
     public function saveRates(Request $request): RedirectResponse
     {
         $user = $request->user();
-        $keys = array_keys(RateEngine::GOLD + [RateEngine::SILVER_KEY => 1]);
+        $keys = array_keys(RateEngine::GOLD + RateEngine::EXTRA + [RateEngine::SILVER_KEY => 1]);
         $data = $request->validate([
             'raw' => ['array'],
             'raw.*' => ['nullable', 'numeric', 'min:0', 'max:100000000'],
@@ -158,7 +160,7 @@ class RateCenterController extends Controller
             if (abs($new - $now) < 0.005) {
                 continue;   // someone already saved exactly this
             }
-            $label = ($inputs->get($key)?->label ?? RateEngine::GOLD[$key][0] ?? 'Silver 999').' raw rate';
+            $label = ($inputs->get($key)?->label ?? RateEngine::GOLD[$key][0] ?? RateEngine::EXTRA[$key][1] ?? 'Silver 999').' raw rate';
             if (abs($now - $was) >= 0.005) {
                 $conflicts["raw.$key"] = $this->conflictMessage('raw_rate', $key, $label);
                 continue;
@@ -229,7 +231,7 @@ class RateCenterController extends Controller
             $via = $user->isRateStaff() ? 'staff' : 'admin';
             foreach ($changes as [$scope, $subject, $label, $before, $after]) {
                 if ($scope === 'raw_rate') {
-                    $meta = RateEngine::GOLD[$subject] ?? ['Silver 999'];
+                    $meta = RateEngine::GOLD[$subject] ?? [RateEngine::EXTRA[$subject][1] ?? 'Silver 999'];
                     RateInput::updateOrCreate(['key' => $subject], ['metal' => str_starts_with($subject, 'gold') ? 'gold' : 'silver', 'label' => $meta[0], 'raw_per_tola' => $after, 'updated_by' => $user->id]);
                 } else {
                     Setting::set($subject === 'margin_buy' ? RateEngine::MARGIN_BUY : RateEngine::MARGIN_SELL, (string) $after);
@@ -310,7 +312,7 @@ class RateCenterController extends Controller
             if ($same($type, $value, $was['type'] ?? null, $was['value'] ?? 0) || $same($type, $value, $row->type, $row->value)) {
                 continue;
             }
-            $label = ucfirst($metal).' bar '.$row->label.' premium';
+            $label = str_starts_with((string) $key, 'rate:') ? ucfirst($metal).' board '.$row->label.' premium' : ucfirst($metal).' bar '.$row->label.' premium';
             if (! $same($row->type, $row->value, $was['type'] ?? null, $was['value'] ?? 0)) {
                 $conflicts["premium.$key.value"] = $this->conflictMessage('bar_premium', $metal.':'.$key, $label);
                 continue;

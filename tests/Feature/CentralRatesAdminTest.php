@@ -276,26 +276,22 @@ class CentralRatesAdminTest extends TestCase
         $expected = round(402990 / 11.664 * 10 * 1.05);
         $this->assertEquals($expected, (float) $bar->fresh()->price);
 
-        $json = $this->getJson('/rates/live')->json('central.bars.gold');
-        $row = collect($json)->firstWhere('key', '10');
-        $this->assertEquals($expected, $row['final']);
-        $this->assertSame('+5%', $row['premium_text']);
-
-        $this->get(route('rates.index'))->assertOk()->assertSee('Gold bar prices and premiums')->assertSee('+5%')->assertSee(number_format($expected));
-        $this->get(route('rate.gold'))->assertOk()->assertSee('+5%');
+        // the board's 24K ARY Millat row is that bar at the same price; the premium itself is not shown anywhere
+        $row = collect($this->getJson('/rates/live')->json('prices'))->firstWhere('key', 'gold_millat:10');
+        $this->assertEquals($expected, $row['buy']);
+        $this->get(route('rates.index'))->assertOk()->assertSee('24K ARY Millat')->assertSee(number_format($expected))->assertDontSee('+5%');
         $this->assertSame(1, BarPremium::where('metal', 'gold')->where('weight_key', '10')->count());
     }
 
-    public function test_the_public_live_rates_table_has_each_karat_per_gram_and_per_tola_without_any_bar_premium(): void
+    public function test_the_public_live_rates_page_shows_the_gold_and_silver_cards_without_any_premium_table(): void
     {
         $this->bar('gold', '10-grams', 10);
         $this->premiums($this->admin, 'gold', ['10' => ['type' => 'percent', 'value' => 50]], null, ['confirm' => 1]);
 
         $this->get(route('rates.index'))->assertOk()
-            ->assertSee('24K gold')->assertSee('22K gold')->assertSee('21K gold')->assertSee('18K gold')->assertSee('Silver 999')
-            ->assertSee('Rs 402,990')->assertSee('Rs 34,549.90');
+            ->assertSee('24K')->assertSee('22K')->assertSee('21K')->assertSee('18K')->assertSee('Silver')
+            ->assertDontSee('bar prices and premiums')->assertDontSee('+50%');
     }
-
     public function test_a_fixed_premium_is_a_fixed_amount_per_bar_and_none_removes_it(): void
     {
         $bar = $this->bar('silver', '10-tola', 10, 'tola');

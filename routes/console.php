@@ -76,3 +76,9 @@ Artisan::command('rates:release-central', function () {
     $n = \App\Services\CentralRates::release();
     $this->info("The older rates board and premiums are back in charge ($n live-rate products repriced). The central tables keep their data.");
 })->purpose('Put the older rates board back in charge of prices (the central data is kept)');
+
+Artisan::command('rates:upgrade-board', function () {
+    $r = \App\Services\CentralRates::upgradeBoard();
+    $this->info('Live Rates board filled in where it was empty: Rawa '.($r['rawa'] ?? 'kept').', Tezabi '.($r['tezabi'] ?? 'kept').', gold size premiums set: '.$r['gold_sizes'].', silver packing premium: '.($r['silver_pack'] ?? 'kept').'.');
+    $this->line(app(\App\Services\ProductPricing::class)->repriceAll().' live-rate product prices updated.');
+})->purpose('Add the Rawa and Tezabi raw rates and the per-size premiums to the Live Rates board (never overwrites a value that is set)');

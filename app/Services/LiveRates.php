@@ -202,11 +202,6 @@ class LiveRates
             'display' => $this->display(),
         ];
 
-        // Only with the central calculation on: the purity table and the bar premium table. Without it the payload is exactly as before.
-        if (RateEngine::active()) {
-            $payload['central'] = app(RateEngine::class)->publicSnapshot();
-        }
-
         return $payload;
     }
 

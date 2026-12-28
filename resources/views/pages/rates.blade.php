@@ -12,6 +12,14 @@
 @endpush
 @push('scripts')
     <script src="{{ asset_v('js/rates.js') }}" defer></script>
+    <script>
+        document.addEventListener('click', e => {
+            const b = e.target.closest('[data-board-tab]'); if (!b) return;
+            const card = b.closest('.board');
+            card.querySelectorAll('[data-board-tab]').forEach(x => x.setAttribute('aria-selected', String(x === b)));
+            card.querySelectorAll('[data-board-pane]').forEach(p => { p.hidden = p.dataset.boardPane !== b.dataset.boardTab; });
+        });
+    </script>
 @endpush
 
 @php
@@ -58,10 +66,6 @@
         </div>
     </section>
 
-    @if (! empty($snapshot['central']))
-    {{-- 2 · Live rates by purity and the bar premium table (central calculation) --}}
-    @include('partials.central-rates', ['snapshot' => $snapshot])
-    @else
     {{-- 2 · Rupee rate boards ---------------------------------------------------- --}}
     <section class="rate-boards" aria-label="Rupee rates">
         <div class="container">
@@ -78,6 +82,30 @@
                             </div>
                             <span class="board-cur">PKR</span>
                         </header>
+                        @if ($metal === 'gold' && \App\Services\RateEngine::active())
+                            @php $goldTabs = \App\Services\RateEngine::SIZES; @endphp
+                            <div class="board-tabs" role="tablist" aria-label="Gold size">
+                                @foreach ($goldTabs as $tabKey => [$tabLabel])
+                                    <button type="button" role="tab" data-board-tab="{{ $tabKey }}" aria-selected="{{ $loop->first ? 'true' : 'false' }}">{{ $tabLabel }}</button>
+                                @endforeach
+                            </div>
+                            <table class="board-table">
+                                <thead>
+                                    <tr><th scope="col">Gold</th><th scope="col">Buy</th><th scope="col">Sell</th></tr>
+                                </thead>
+                                @foreach ($goldTabs as $tabKey => $tabMeta)
+                                    <tbody data-board-pane="{{ $tabKey }}" @if (! $loop->first) hidden @endif>
+                                        @foreach ($boards['gold']->where('tab', $tabKey) as $row)
+                                            <tr data-row="{{ $row['key'] }}">
+                                                <th scope="row">{{ $row['label'] }}@if ($row['note'])<small>{{ $row['note'] }}</small>@endif</th>
+                                                <td><span class="rate" data-buy>{{ $rs($row['buy']) }}</span></td>
+                                                <td><span class="rate" data-sell>{{ $rs($row['sell']) }}</span><span class="row-move" data-move aria-hidden="true"></span></td>
+                                            </tr>
+                                        @endforeach
+                                    </tbody>
+                                @endforeach
+                            </table>
+                        @else
                         <table class="board-table">
                             <thead>
                                 <tr><th scope="col">Size</th><th scope="col">Buy</th><th scope="col">Sell</th></tr>
@@ -92,6 +120,7 @@
                                 @endforeach
                             </tbody>
                         </table>
+                        @endif
                         <div class="board-cta">
                             <a href="{{ route($metal === 'gold' ? 'rate.gold' : 'rate.silver') }}" class="btn btn-ghost">View {{ $el['name'] }} Rates
                                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>
@@ -115,7 +144,6 @@
             </div>
         </div>
     </section>
-    @endif
 </div>
 
 {{-- Below the boards: gold bars, silver bars and the diamond guide. Real products only; diamond figures are indicative and sourced. --}}

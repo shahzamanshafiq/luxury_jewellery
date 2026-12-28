@@ -45,6 +45,15 @@ class RateEngine
         'gold_18k' => ['18K', 18],
     ];
 
+    /** Raw rates that are quotes of their own: Rawa (raw gold) and Tezabi silver. key => [metal, label]. */
+    public const EXTRA = [
+        'gold_rawa' => ['gold', 'Rawa'],
+        'silver_tezabi' => ['silver', 'Tezabi'],
+    ];
+
+    /** The size tabs of the gold board: key => [label, grams (null = one tola)]. */
+    public const SIZES = ['tola' => ['1 Tola', null], '1' => ['1 Gram', 1.0], '2.5' => ['2.5 Gram', 2.5], '5' => ['5 Gram', 5.0], '10' => ['10 Gram', 10.0], '1000' => ['1 KG', 1000.0]];
+
     protected static ?Collection $inputs = null;
 
     public static function active(): bool
@@ -159,79 +168,131 @@ class RateEngine
         return $a && $a->before_value !== null ? (float) $a->after_value - (float) $a->before_value : 0.0;
     }
 
+    public static function sizeGrams(string $size): float
+    {
+        return self::SIZES[$size][1] ?? self::tolaGrams();
+    }
+
+    /** The size (tab) whose premium prices a piece of this weight: the largest size not heavier than it, else the smallest. */
+    public static function sizeFor(float $grams): string
+    {
+        $best = null;
+        foreach (array_keys(self::SIZES) as $size) {
+            if (self::sizeGrams($size) <= $grams + 1e-6 && ($best === null || self::sizeGrams($size) > self::sizeGrams($best))) {
+                $best = $size;
+            }
+        }
+
+        return $best ?? '1';
+    }
+
     /**
-     * The price board in the shape LiveRates::board() serves, built from the one calculation: the same 24K (gold) or 999
-     * (silver) per-gram rate at every size, with no premium in it (bar premiums are added to bars, never to the rate).
+     * Price of $grams of a rate line on one side, with the premium of its row added (never shown to customers):
+     * $premium is the BarPremium for that row and size, or null for none. A percentage is taken on the metal value; a fixed
+     * amount is for the whole size, so it is spread over its grams.
+     */
+    public static function priced(array $line, float $grams, string $side, ?\App\Models\BarPremium $premium, ?float $premiumGrams = null): float
+    {
+        $perGram = $line[$side.'_gram_exact'];
+        $size = $premiumGrams ?? $grams;
+        $base = $perGram * $size;
+        $amount = $premium ? $premium->amount($base) : 0.0;
+
+        return max(0.0, ($base + $amount) / $size * $grams);
+    }
+
+    /** The rate-size premium (gold karat rows, silver packing) for a size, or null. */
+    public static function ratePremium(string $metal, string $size): ?\App\Models\BarPremium
+    {
+        return BarPricing::premiumByKey($metal, 'rate:'.$size);
+    }
+
+    /** Per-gram rate of a gold karat line (or silver 999) for a piece of this weight: the rate of its size, premium included. */
+    public function perGramAt(array $line, float $grams, string $side = 'buy'): float
+    {
+        if ($line['metal'] === 'silver') {
+            $best = null;
+            foreach ([self::tolaGrams(), 5 * self::tolaGrams(), 10 * self::tolaGrams(), 1000.0] as $w) {
+                if ($w <= $grams + 1e-6 && ($best === null || $w > $best)) {
+                    $best = $w;
+                }
+            }
+            $best ??= self::tolaGrams();
+
+            return self::priced($line, $best, $side, BarPricing::premiumFor('silver', $best)) / $best;
+        }
+        $size = self::sizeFor($grams);
+
+        return self::priced($line, self::sizeGrams($size), $side, self::ratePremium('gold', $size)) / self::sizeGrams($size);
+    }
+
+    /**
+     * The price board in the shape LiveRates::board() serves, built from the one calculation. Gold: every row at every size tab
+     * (24K and the quotes of their own: ARY Millat bar, Rawa, 22K, 21K, 18K). Silver: the six size rows. Each price already
+     * carries its row's own premium, which is set in the dashboard and never shown or sent to customers on its own.
+     * Only the 24K rows (and the silver bar sizes) are marked as the rates that price products and feed the ticker.
      *
      * @return array<int, array<string, mixed>>
      */
     public function boardRows(): array
     {
-        $sizes = [
-            'gold' => [['1 Tola', 'tola', 1.0], ['10 Gram', 'gram', 10.0], ['5 Gram', 'gram', 5.0], ['1 Gram', 'gram', 1.0]],
-            'silver' => [['1 Tola', 'tola', 1.0], ['5 Tola', 'tola', 5.0], ['10 Tola', 'tola', 10.0], ['1 KG', 'kg', 1.0]],
-        ];
         $rows = [];
-        foreach (['gold', 'silver'] as $metal) {
-            $line = $this->base($metal);
+        $make = function (string $metal, string $rowKey, string $label, ?string $note, string $sizeLabel, string $unit, float $qty, array $line, ?\App\Models\BarPremium $premium, bool $raw, ?string $tab = null) use (&$rows) {
+            $grams = ProductPricing::weightInGrams($qty, $unit);
+            $liveBuy = round($line['buy_gram_exact'] * $grams);
+            $buy = round(self::priced($line, $grams, 'buy', $premium));
+            $sell = min($buy, round(self::priced($line, $grams, 'sell', $premium)));
+            $change = $this->lastChange($line['key']) * (1 + self::marginBuy() / 100) * $grams / self::tolaGrams();
+            $rows[] = [
+                'key' => $rowKey.($tab !== null ? ':'.$tab : ''), 'row' => $rowKey, 'tab' => $tab,
+                'label' => $label, 'size' => $sizeLabel, 'raw' => $raw, 'note' => $note, 'metal' => $metal, 'unit' => $unit, 'quantity' => $qty,
+                'buy' => $buy, 'sell' => $sell, 'currency' => 'PKR', 'change' => round($change), 'updated_at' => $line['updated_at']?->toIso8601String(),
+                'auto' => false, '_live_buy' => $liveBuy, '_premium' => $buy - $liveBuy, '_live_sell' => round($line['sell_gram_exact'] * $grams), '_premium_sell' => 0.0,
+            ];
+        };
+
+        // Gold: 24K first (it is the rate products and the ticker use), then the rest as the board shows them.
+        $goldRows = [
+            ['gold_24k', '24K', null, 'gold_24k', 'size', false],
+            ['gold_millat', '24K ARY Millat', null, 'gold_24k', 'bar', true],
+            ['gold_rawa', 'Rawa', 'Raw gold', 'gold_rawa', 'size', true],
+            ['gold_22k', '22K', null, 'gold_22k', 'size', true],
+            ['gold_21k', '21K', null, 'gold_21k', 'size', true],
+            ['gold_18k', '18K', null, 'gold_18k', 'size', true],
+        ];
+        foreach ($goldRows as [$rowKey, $label, $note, $input, $kind, $raw]) {
+            $line = $this->line($input);
             if (! $line) {
                 continue;
             }
-            $change = $this->lastChange($line['key']) * (1 + self::marginBuy() / 100);
-            foreach ($sizes[$metal] as [$label, $unit, $qty]) {
-                $grams = ProductPricing::weightInGrams($qty, $unit);
-                $buy = round($line['buy_gram_exact'] * $grams);
-                $sell = round($line['sell_gram_exact'] * $grams);
-                $rows[] = [
-                    'key' => $metal.'_'.str_replace('.', '_', (string) $qty).'_'.$unit,
-                    'label' => ucfirst($metal).' — '.$label,
-                    'size' => $label,
-                    'raw' => false,
-                    'note' => null,
-                    'metal' => $metal,
-                    'unit' => $unit,
-                    'quantity' => $qty,
-                    'buy' => $buy,
-                    'sell' => $sell,
-                    'currency' => 'PKR',
-                    'change' => round($change * $grams / self::tolaGrams()),
-                    'updated_at' => $line['updated_at']?->toIso8601String(),
-                    'auto' => false,
-                    '_live_buy' => $buy,
-                    '_premium' => 0.0,
-                    '_live_sell' => $sell,
-                    '_premium_sell' => 0.0,
-                ];
+            foreach (self::SIZES as $size => [$sizeLabel, $g]) {
+                [$unit, $qty] = $size === 'tola' ? ['tola', 1.0] : ($size === '1000' ? ['kg', 1.0] : ['gram', (float) $g]);
+                $premium = $kind === 'bar' ? BarPricing::premiumFor('gold', self::sizeGrams($size)) : self::ratePremium('gold', $size);
+                $make('gold', $rowKey, $label, $note, $sizeLabel, $unit, $qty, $line, $premium, $raw, $size);
             }
         }
 
-        return $rows;
-    }
-
-    /**
-     * What the public Live Rates tables show (and the page's live refresh reads): the final per-tola and per-gram rate of every
-     * category, and the bar premium table for the bars that are on sale. Straight from this class and BarPricing, nothing re-worked.
-     *
-     * @return array{gold: array, silver: ?array, bars: array{gold: array, silver: array}, tola_grams: float}
-     */
-    public function publicSnapshot(): array
-    {
-        $row = fn (array $l) => ['key' => $l['key'], 'label' => $l['label'], 'tola' => $l['buy_tola'], 'gram' => $l['buy_gram']];
-        $pack = fn ($min, $max) => $max === null ? null : ($min == $max ? (float) $max : [(float) $min, (float) $max]);
-        $bars = [];
-        foreach (['gold', 'silver'] as $metal) {
-            $bars[$metal] = array_map(fn ($r) => [
-                'key' => $r['key'], 'label' => $r['label'], 'base' => $r['base'], 'premium_text' => $r['premium_text'],
-                'premium' => $r['premium'], 'final' => $r['final'], 'packaging' => $pack($r['packaging_min'], $r['packaging_max']),
-            ], BarPricing::table($metal, true));
+        // Silver: one row per size, no tabs.
+        $silver = $this->silverLine();
+        $tola = self::tolaGrams();
+        $silverRows = [
+            ['silver_10t_pack', '10 Tola', 'QR Packaging', 10.0, 'rate:pack10t', true],
+            ['silver_10t_999', '10 Tola', '999', 10.0, null, false],
+            ['silver_5t', '5 Tola', 'Bar', 5.0, null, false],
+            ['silver_1t', '1 Tola', 'Bar', 1.0, null, false],
+        ];
+        if ($silver) {
+            foreach ($silverRows as [$rowKey, $sizeLabel, $note, $tolas, $rateKey, $raw]) {
+                $premium = $rateKey ? BarPricing::premiumByKey('silver', $rateKey) : BarPricing::premiumFor('silver', $tolas * $tola);
+                $make('silver', $rowKey, $sizeLabel, $note, $sizeLabel, 'tola', $tolas, $silver, $premium, $raw);
+            }
+            $make('silver', 'silver_1kg', '1 KG', null, '1 KG', 'kg', 1.0, $silver, BarPricing::premiumFor('silver', 1000.0), false);
+        }
+        if ($tezabi = $this->line('silver_tezabi')) {
+            $make('silver', 'silver_tezabi', 'Tezabi', 'Tezabi', '1 Tola', 'tola', 1.0, $tezabi, null, true);
         }
 
-        return [
-            'gold' => array_values(array_map($row, $this->goldLines())),
-            'silver' => ($s = $this->silverLine()) ? $row($s) : null,
-            'bars' => $bars,
-            'tola_grams' => self::tolaGrams(),
-        ];
+        return $rows;
     }
     /** Writes one line of the history. */
     public static function audit(?int $userId, string $scope, string $subject, string $label, $before, $after, string $via = 'admin'): void

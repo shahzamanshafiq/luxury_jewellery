@@ -198,10 +198,12 @@ class RateTables
         ];
     }
 
-    /** The weights the calculator and the size tables list, each priced from one exact per-gram rate: [label, grams, price]. */
-    protected function sizesAt(float $gramExact, array $weights): array
+    /** The weights the calculator and the size tables list, each priced at the rate of its size (premium included): [label, grams, price]. */
+    protected function sizesFor(array $line, array $weights): array
     {
-        return array_map(fn ($w) => ['label' => $w[0], 'grams' => $w[1], 'price' => round($gramExact * $w[1])], $weights);
+        $engine = app(RateEngine::class);
+
+        return array_map(fn ($w) => ['label' => $w[0], 'grams' => $w[1], 'price' => round($engine->perGramAt($line, $w[1]) * $w[1])], $weights);
     }
 
     protected function centralMeta(?array $line): array
@@ -215,7 +217,7 @@ class RateTables
         ];
     }
 
-    /** Gold by karat, each from its own raw rate with the one margin added once and the gram rate taken from the final tola rate. */
+    /** Gold by karat, each from its own raw rate: the same figures as the 1 tola, 10 gram and 1 gram tabs of the Live Rates board. */
     protected function centralGold(): ?array
     {
         $engine = app(RateEngine::class);
@@ -223,14 +225,17 @@ class RateTables
         if (! $lines) {
             return null;
         }
+        $tola = RateEngine::tolaGrams();
         $rows = [];
         foreach ($lines as $key => $l) {
+            $perTola = $engine->perGramAt($l, $tola) * $tola;
+            $perGram = $engine->perGramAt($l, 1.0);
             $rows[] = [
-                'key' => $l['label'], 'label' => $l['label'], 'factor' => RateEngine::GOLD[$key][1] / 24,
-                'raw' => $l['raw'], 'tola' => round($l['buy_tola']), 'tola_exact' => $l['buy_tola'],
-                'ten_gram' => round($l['buy_gram_exact'] * 10), 'gram' => round($l['buy_gram_exact']), 'gram_exact' => $l['buy_gram'],
-                'sell_tola' => round($l['sell_tola']), 'sell_gram' => round($l['sell_gram_exact']),
-                'weights' => $this->sizesAt($l['buy_gram_exact'], self::weights()),
+                'key' => $l['label'], 'label' => $l['label'], 'factor' => RateEngine::GOLD[$key][1] / 24, 'raw' => $l['raw'],
+                'tola' => round($perTola), 'tola_exact' => round($perTola, 2),
+                'ten_gram' => round($engine->perGramAt($l, 10.0) * 10), 'gram' => round($perGram), 'gram_exact' => round($perGram, 2),
+                'sell_tola' => round($engine->perGramAt($l, $tola, 'sell') * $tola), 'sell_gram' => round($engine->perGramAt($l, 1.0, 'sell')),
+                'weights' => $this->sizesFor($l, self::weights()),
             ];
         }
         $base = $lines['gold_24k'] ?? reset($lines);
@@ -238,23 +243,27 @@ class RateTables
         return ['metal' => 'Gold', 'base_label' => $base['label'], 'base_price' => $base['buy_tola'], 'rows' => $rows, 'rawa' => null] + $this->centralMeta($base);
     }
 
-    /** Pure silver (999): one rate, every size worked out from the final per-tola rate. */
+    /** Pure silver (999): every size at the rate of its own size row. */
     protected function centralSilver(): ?array
     {
-        $l = app(RateEngine::class)->silverLine();
+        $engine = app(RateEngine::class);
+        $l = $engine->silverLine();
         if (! $l) {
             return null;
         }
+        $tola = RateEngine::tolaGrams();
+        $perGram = $engine->perGramAt($l, 1.0);
 
         return [
             'metal' => 'Silver', 'base_label' => $l['label'], 'base_price' => $l['buy_tola'],
             'rows' => [[
                 'key' => 'Pure silver (999)', 'label' => 'Pure silver (999)', 'factor' => 1.0, 'raw' => $l['raw'],
-                'tola' => round($l['buy_tola']), 'tola_exact' => $l['buy_tola'], 'ten_gram' => round($l['buy_gram_exact'] * 10),
-                'gram' => round($l['buy_gram_exact']), 'gram_exact' => $l['buy_gram'], 'sell_tola' => round($l['sell_tola']), 'sell_gram' => round($l['sell_gram_exact']),
+                'tola' => round($engine->perGramAt($l, $tola) * $tola), 'tola_exact' => round($engine->perGramAt($l, $tola) * $tola, 2),
+                'ten_gram' => round($engine->perGramAt($l, 10.0) * 10), 'gram' => round($perGram), 'gram_exact' => round($perGram, 2),
+                'sell_tola' => round($engine->perGramAt($l, $tola, 'sell') * $tola), 'sell_gram' => round($engine->perGramAt($l, 1.0, 'sell')),
                 'weights' => [],
             ]],
-            'sizes' => array_map(fn ($s) => $s + ['price_alt' => null], $this->sizesAt($l['buy_gram_exact'], self::silverSizes())),
+            'sizes' => array_map(fn ($s) => $s + ['price_alt' => null], $this->sizesFor($l, self::silverSizes())),
             'has_alt' => false,
         ] + $this->centralMeta($l);
     }

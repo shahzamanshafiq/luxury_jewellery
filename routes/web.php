@@ -140,6 +140,7 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'rates'])->group(fun
     Route::get('rate-center', [Admin\RateCenterController::class, 'index'])->name('rate-center');
     Route::get('rate-center/history', [Admin\RateCenterController::class, 'history'])->name('rate-center.history');
     Route::post('rate-center/preview', [Admin\RateCenterController::class, 'preview'])->middleware('throttle:120,1')->name('rate-center.preview');
+    Route::post('rate-center/source', [Admin\RateCenterController::class, 'source'])->middleware('throttle:30,1')->name('rate-center.source');
     Route::post('rate-center/rates', [Admin\RateCenterController::class, 'saveRates'])->middleware('throttle:30,1')->name('rate-center.rates');
     Route::post('rate-center/premiums/{metal}', [Admin\RateCenterController::class, 'savePremiums'])->middleware('throttle:30,1')->name('rate-center.premiums');
 });

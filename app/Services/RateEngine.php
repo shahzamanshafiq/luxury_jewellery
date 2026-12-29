@@ -37,6 +37,16 @@ class RateEngine
 
     public const SILVER_KEY = 'silver_999';
 
+    /** Where the raw rates come from: "manual" (typed in by staff) or "auto" (the live market, with a % adjustment). */
+    public const SOURCE = 'rates_source';
+
+    public const ADJUST_GOLD = 'rates_adjust_gold';
+
+    public const ADJUST_SILVER = 'rates_adjust_silver';
+
+    /** JSON: each non-base row's ratio to its base (22K to 24K, Rawa to 24K, Tezabi to silver 999), kept from the last manual rates. */
+    public const RATIOS = 'rates_auto_ratios';
+
     /** key => [label, karat] for gold, in the order they are shown. */
     public const GOLD = [
         'gold_24k' => ['24K', 24],
@@ -68,6 +78,66 @@ class RateEngine
         LiveRates::forget();
     }
 
+    public static function sourceAuto(): bool
+    {
+        return Setting::get(self::SOURCE, 'manual') === 'auto';
+    }
+
+    public static function adjust(string $metal): float
+    {
+        return (float) Setting::get($metal === 'gold' ? self::ADJUST_GOLD : self::ADJUST_SILVER, 0);
+    }
+
+    /** @return array<string, float> */
+    public static function ratios(): array
+    {
+        $r = json_decode((string) Setting::get(self::RATIOS, ''), true);
+
+        return is_array($r) ? array_map('floatval', $r) : [];
+    }
+
+    protected static function defaultRatio(string $key): float
+    {
+        return isset(self::GOLD[$key]) ? self::GOLD[$key][1] / 24 : 1.0;
+    }
+
+    protected static function metalOf(string $key): string
+    {
+        return str_starts_with($key, 'gold') ? 'gold' : 'silver';
+    }
+
+    /** The live market price of one tola of pure gold or silver in rupees (spot x dollar rate), before any adjustment; null when there is no reading. */
+    public static function marketTola(string $metal): ?float
+    {
+        $spot = app(SpotRates::class)->current();
+        $s = $spot[$metal === 'gold' ? 'XAU' : 'XAG'] ?? null;
+        $fx = $spot['USDPKR'] ?? null;
+        if (! $s || ! $fx) {
+            return null;
+        }
+
+        return (float) $s['bid'] / (float) config('rates.grams_per_troy_ounce') * self::tolaGrams() * (float) $fx['mid'];
+    }
+
+    public static function marketUpdatedAt(string $metal): ?\Illuminate\Support\Carbon
+    {
+        $s = app(SpotRates::class)->current()[$metal === 'gold' ? 'XAU' : 'XAG'] ?? null;
+
+        return $s && ! empty($s['updated_at']) ? \Illuminate\Support\Carbon::parse($s['updated_at']) : null;
+    }
+
+    /** The raw per-tola rate an input has in auto mode: the market price + the metal's % adjustment, times the row's ratio to its base. */
+    public function autoRaw(string $key, ?float $adjustGold = null, ?float $adjustSilver = null): ?float
+    {
+        $metal = self::metalOf($key);
+        $market = self::marketTola($metal);
+        if ($market === null) {
+            return null;
+        }
+        $adj = $metal === 'gold' ? ($adjustGold ?? self::adjust('gold')) : ($adjustSilver ?? self::adjust('silver'));
+
+        return round($market * (1 + $adj / 100) * (self::ratios()[$key] ?? self::defaultRatio($key)), 2);
+    }
     /** Grams in one tola: the single constant every conversion uses (config rates.grams_per_tola). */
     public static function tolaGrams(): float
     {
@@ -110,12 +180,24 @@ class RateEngine
     public function line(string $key, bool $shown = false): ?array
     {
         $in = $this->inputs()->get($key);
-        if (! $in || (float) $in->raw_per_tola <= 0) {
+        if (! $in) {
             return null;
         }
-        $line = self::compute($key, $in->label, $in->metal, (float) $in->raw_per_tola, self::marginBuy(), self::marginSell()) + [
-            'updated_at' => $in->updated_at,
-            'updated_by' => $in->editor?->name,
+        $raw = (float) $in->raw_per_tola;
+        $updatedAt = $in->updated_at;
+        $updatedBy = $in->editor?->name;
+        // Auto: the rate follows the live market (plus the owner's % adjustment), so it is always as fresh as the market reading.
+        if (self::sourceAuto() && ($auto = $this->autoRaw($key)) !== null) {
+            $raw = $auto;
+            $updatedAt = self::marketUpdatedAt(self::metalOf($key)) ?? $updatedAt;
+            $updatedBy = 'Live market (auto)';
+        }
+        if ($raw <= 0) {
+            return null;
+        }
+        $line = self::compute($key, $in->label, $in->metal, $raw, self::marginBuy(), self::marginSell()) + [
+            'updated_at' => $updatedAt,
+            'updated_by' => $updatedBy,
             'row_premium' => (float) $in->premium_percent,
         ];
 

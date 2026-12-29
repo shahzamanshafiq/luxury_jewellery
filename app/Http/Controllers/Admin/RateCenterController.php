@@ -9,6 +9,7 @@ use App\Models\RateInput;
 use App\Models\Setting;
 use App\Models\User;
 use App\Services\BarPricing;
+use App\Services\CentralRates;
 use App\Services\DiamondRates;
 use App\Services\ProductPricing;
 use App\Services\RateEngine;
@@ -62,6 +63,9 @@ class RateCenterController extends Controller
             $lines[$key] = ($in ? $engine->line($key, true) : null) ?? ['key' => $key, 'label' => $label, 'metal' => str_starts_with($key, 'gold') ? 'gold' : 'silver', 'raw' => 0.0, 'buy_tola' => 0.0, 'buy_gram' => 0.0, 'sell_tola' => 0.0, 'sell_gram' => 0.0, 'updated_at' => $in?->updated_at, 'updated_by' => $in?->editor?->name];
             $lines[$key]['raw_now'] = (float) ($in?->raw_per_tola ?? 0);
             $lines[$key]['row_now'] = (float) ($in?->premium_percent ?? 0);
+            if (RateEngine::sourceAuto() && $lines[$key]['raw'] > 0) {
+                $lines[$key]['raw_now'] = $lines[$key]['raw'];   // what the market gives right now
+            }
         }
 
         $bars = ['gold' => BarPricing::table('gold'), 'silver' => BarPricing::table('silver')];
@@ -78,6 +82,11 @@ class RateCenterController extends Controller
             'stone' => DiamondRates::stored(),
             'stoneUnits' => DiamondRates::UNITS,
             'tolaGrams' => RateEngine::tolaGrams(),
+            'auto' => RateEngine::sourceAuto(),
+            'adjustGold' => RateEngine::adjust('gold'),
+            'adjustSilver' => RateEngine::adjust('silver'),
+            'marketGold' => RateEngine::marketTola('gold'),
+            'marketSilver' => RateEngine::marketTola('silver'),
             'changes' => $user->canRate('history') ? RateAudit::with('user')->latest('id')->paginate(30)->appends(['tab' => 'history']) : collect(),
             'central' => RateEngine::active(),
             'confirmNeeded' => session('confirm_needed'),
@@ -104,7 +113,14 @@ class RateCenterController extends Controller
         $lines = [];
         $plain = [];   // without the row premium: what bars and jewellery are priced from
         foreach ($engine->inputs() as $key => $in) {
-            $raw = is_numeric($request->input("raw.$key")) ? (float) $request->input("raw.$key") : (float) $in->raw_per_tola;
+            $stored = (float) $in->raw_per_tola;
+            if (RateEngine::sourceAuto()) {
+                $ag = is_numeric($request->input('adjust_gold')) ? (float) $request->input('adjust_gold') : null;
+                $as = is_numeric($request->input('adjust_silver')) ? (float) $request->input('adjust_silver') : null;
+                $raw = $engine->autoRaw($key, $ag, $as) ?? $stored;
+            } else {
+                $raw = is_numeric($request->input("raw.$key")) ? (float) $request->input("raw.$key") : $stored;
+            }
             $prem = is_numeric($request->input("row_premium.$key")) ? (float) $request->input("row_premium.$key") : (float) $in->premium_percent;
             $plain[$key] = $raw > 0 ? RateEngine::compute($key, $in->label, $in->metal, $raw, $buyM, $sellM) : null;
             $lines[$key] = $plain[$key] ? RateEngine::withRowPremium($plain[$key] + ['row_premium' => $prem]) : null;
@@ -167,6 +183,10 @@ class RateCenterController extends Controller
                 continue;   // someone already saved exactly this
             }
             $label = ($inputs->get($key)?->label ?? RateEngine::GOLD[$key][0] ?? RateEngine::EXTRA[$key][1] ?? 'Silver 999').' raw rate';
+            if (RateEngine::sourceAuto()) {
+                $errors["raw.$key"] = 'The rates follow the live market right now. Switch the rates source to Manual to type your own rates.';
+                continue;
+            }
             if (abs($now - $was) >= 0.005) {
                 $conflicts["raw.$key"] = $this->conflictMessage('raw_rate', $key, $label);
                 continue;
@@ -313,6 +333,25 @@ class RateCenterController extends Controller
         return $out;
     }
 
+    // ------------------------------------------------------------------ the rates source (auto / manual)
+
+    public function source(Request $request): RedirectResponse
+    {
+        abort_unless($request->user()->canRate('margin'), 403, 'You are not allowed to change the rates source.');
+        $data = $request->validate([
+            'source' => ['required', 'in:auto,manual'],
+            'adjust_gold' => ['nullable', 'numeric', 'between:-50,100'],
+            'adjust_silver' => ['nullable', 'numeric', 'between:-50,100'],
+        ]);
+        try {
+            $r = CentralRates::switchSource($data['source'], isset($data['adjust_gold']) ? (float) $data['adjust_gold'] : null, isset($data['adjust_silver']) ? (float) $data['adjust_silver'] : null, $request->user()->id);
+        } catch (\RuntimeException $e) {
+            throw ValidationException::withMessages(['source' => $e->getMessage()]);
+        }
+        $what = $r['to'] === 'auto' ? 'Rates now follow the live market' : 'Rates are now manual and stay as typed';
+
+        return $this->finish('rates', $what);
+    }
     // ------------------------------------------------------------------ saving bar premiums
 
     public function savePremiums(Request $request, string $metal): RedirectResponse

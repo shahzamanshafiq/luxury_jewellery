@@ -99,6 +99,27 @@
 
     {{-- ===================== LIVE RATES ===================== --}}
     <section class="tab @if ($tab === 'rates') on @endif" id="tab-rates">
+        <form method="POST" action="{{ route('admin.rate-center.source') }}" autocomplete="off">
+            @csrf
+            <h2>Rates source</h2>
+            <div class="card">
+                <div style="display:flex;flex-wrap:wrap;gap:18px 34px">
+                    <label style="display:flex;gap:10px;align-items:flex-start;max-width:420px;font-size:15px"><input type="radio" name="source" value="auto" style="width:auto;margin-top:5px" @checked($auto) @disabled(! $can('margin'))><span><b>Auto (follows the live market)</b><br><span class="muted">Gold and silver move with the international price and the dollar rate, plus the % adjustment below. Nothing to update daily, and the extension always shows Live.</span></span></label>
+                    <label style="display:flex;gap:10px;align-items:flex-start;max-width:420px;font-size:15px"><input type="radio" name="source" value="manual" style="width:auto;margin-top:5px" @checked(! $auto) @disabled(! $can('margin'))><span><b>Manual (fixed until you change it)</b><br><span class="muted">The rates stay exactly what you type below. After 24 hours without an update the extension and the site show an "Outdated" warning.</span></span></label>
+                </div>
+                <div class="g2" style="margin-top:16px">
+                    <label class="f">Gold: market adjustment % (local market over the world price)<input class="num" type="number" step="any" inputmode="decimal" name="adjust_gold" value="{{ old('adjust_gold', $dot($adjustGold)) }}" @disabled(! $can('margin'))></label>
+                    <label class="f">Silver: market adjustment %<input class="num" type="number" step="any" inputmode="decimal" name="adjust_silver" value="{{ old('adjust_silver', $dot($adjustSilver)) }}" @disabled(! $can('margin'))></label>
+                </div>
+                @if ($marketGold)
+                    <p class="muted" style="margin:12px 0 0">Live market now: <b>24K gold {{ $rs($marketGold) }}</b> per tola{!! $marketSilver ? ' · <b>silver '.e($rs($marketSilver)).'</b> per tola' : '' !!}. This is the world price times the dollar rate, before the adjustment.</p>
+                @else
+                    <p class="muted" style="margin:12px 0 0">The live market price is not available right now.</p>
+                @endif
+                <p class="muted" style="margin:8px 0 0">Right now the rates are <b>{{ $auto ? 'Auto' : 'Manual' }}</b>{{ $auto ? ': the raw rates below are worked out for you.' : '.' }}</p>
+                @if ($can('margin'))<div class="right"><button class="btn" type="submit">Save rates source</button></div>@endif
+            </div>
+        </form>
         <form method="POST" action="{{ route('admin.rate-center.rates') }}" data-form="rates" autocomplete="off">
             @csrf
             <h2>Raw market rates</h2>
@@ -110,7 +131,7 @@
                     @foreach ($lines as $key => $l)
                         <tr>
                             <th scope="row" style="color:var(--ink);font-size:15px;text-transform:none;letter-spacing:0">{{ ['silver_999' => 'Silver 999', 'silver_tezabi' => 'Tezabi silver', 'gold_rawa' => 'Rawa (raw gold)'][$key] ?? $l['label'].' gold' }}</th>
-                            <td class="n" data-label="Raw rate / tola"><input class="num" type="number" step="any" min="0" inputmode="decimal" name="raw[{{ $key }}]" value="{{ old("raw.$key", $dot($l['raw_now'])) }}" data-raw="{{ $key }}" aria-label="Raw rate per tola, {{ $l['label'] }}" @disabled(! $can('rates'))></td>
+                            <td class="n" data-label="Raw rate / tola"><input class="num" type="number" step="any" min="0" inputmode="decimal" name="raw[{{ $key }}]" value="{{ old("raw.$key", $dot($l['raw_now'])) }}" data-raw="{{ $key }}" aria-label="Raw rate per tola, {{ $l['label'] }}" @disabled(! $can('rates') || $auto)></td>
                             <td class="n" data-label="Premium %">@if ($key === 'silver_999')<span class="muted">per bar weight</span>@else<input class="num" type="number" step="any" inputmode="decimal" name="row_premium[{{ $key }}]" value="{{ old("row_premium.$key", $dot($l['row_now'])) }}" data-rowprem="{{ $key }}" aria-label="Hidden premium percent, {{ $l['label'] }}" @disabled(! $can(str_starts_with($key, 'gold') ? 'gold_premiums' : 'silver_premiums'))>@endif</td>                            <td class="n" data-label="Final / tola" data-final-tola="{{ $key }}">{{ $l['buy_tola'] > 0 ? $rs($l['buy_tola'], 2) : '—' }}</td>
                             <td class="n" data-label="Final / gram" data-final-gram="{{ $key }}">{{ $l['buy_gram'] > 0 ? $rs($l['buy_gram'], 2) : '—' }}</td>
                             <td class="muted">{{ $when($l['updated_at']) }}@if ($l['updated_by'])<br>{{ $l['updated_by'] }}@endif</td>
@@ -223,6 +244,7 @@
     const collect = () => {
         const fd = new FormData();
         document.querySelectorAll('[data-form=rates] [name^="raw["], [data-form=rates] [name^="row_premium["], [data-form=rates] [name=margin_buy], [data-form=rates] [name=margin_sell]').forEach(i => { if (!i.disabled) fd.append(i.name, i.value); });
+        ['adjust_gold','adjust_silver'].forEach(n => { const i = document.querySelector('[name=' + n + ']'); if (i && i.value !== '') fd.append(n, i.value); });
         ['gold', 'silver'].forEach(m => document.querySelectorAll('[data-form=' + m + '] [data-bar]').forEach(tr => {
             const k = tr.dataset.bar, t = tr.querySelector('[data-ptype]'), v = tr.querySelector('[data-pvalue]');
             fd.append('premium[' + m + '][' + k + '][type]', t.value); fd.append('premium[' + m + '][' + k + '][value]', t.value === 'none' ? 0 : (v.value || 0));

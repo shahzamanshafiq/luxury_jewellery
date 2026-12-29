@@ -213,6 +213,65 @@ class CentralRates
 
         return $report;
     }
+    /**
+     * Switches where the raw rates come from, without moving a price:
+     *   to auto    the rates follow the live market (spot x dollar rate) plus a % adjustment per metal. The adjustment starts at
+     *              the level that gives today's typed rates, and each row keeps its ratio to its base (22K to 24K, Rawa to 24K, Tezabi to silver).
+     *   to manual  today's auto rates are written into the typed rates, so they stay exactly where they are until someone changes them.
+     *
+     * @return array{from: string, to: string, adjust_gold: float, adjust_silver: float}
+     */
+    public static function switchSource(string $to, ?float $adjustGold = null, ?float $adjustSilver = null, ?int $userId = null): array
+    {
+        $from = RateEngine::sourceAuto() ? 'auto' : 'manual';
+        $engine = app(RateEngine::class);
+        $inputs = RateInput::all()->keyBy('key');
+        $raw = fn (string $k) => (float) ($inputs->get($k)?->raw_per_tola ?? 0);
+
+        DB::transaction(function () use ($to, $from, $adjustGold, $adjustSilver, $userId, $engine, $inputs, $raw) {
+            if ($to === 'auto') {
+                $gold = RateEngine::marketTola('gold');
+                $silver = RateEngine::marketTola('silver');
+                if ($gold === null || $silver === null) {
+                    throw new RuntimeException('The live market price is not available right now, so Auto cannot be switched on. Try again in a minute.');
+                }
+                if ($from === 'manual') {
+                    $ratios = [];
+                    foreach (['gold_22k', 'gold_21k', 'gold_18k', 'gold_rawa'] as $k) {
+                        $ratios[$k] = $raw('gold_24k') > 0 && $raw($k) > 0 ? round($raw($k) / $raw('gold_24k'), 10) : (RateEngine::GOLD[$k][1] ?? 24) / 24;
+                    }
+                    $ratios['silver_tezabi'] = $raw('silver_999') > 0 && $raw('silver_tezabi') > 0 ? round($raw('silver_tezabi') / $raw('silver_999'), 10) : 1.0;
+                    Setting::set(RateEngine::RATIOS, json_encode($ratios));
+                }
+                $g = $adjustGold ?? ($from === 'manual' ? ($raw('gold_24k') > 0 ? round(($raw('gold_24k') / $gold - 1) * 100, 6) : 0.0) : RateEngine::adjust('gold'));
+                $s = $adjustSilver ?? ($from === 'manual' ? ($raw('silver_999') > 0 ? round(($raw('silver_999') / $silver - 1) * 100, 6) : 0.0) : RateEngine::adjust('silver'));
+                foreach ([[RateEngine::ADJUST_GOLD, 'gold', $g, 'Gold market adjustment %'], [RateEngine::ADJUST_SILVER, 'silver', $s, 'Silver market adjustment %']] as [$setting, $metal, $new, $label]) {
+                    $old = RateEngine::adjust($metal);
+                    Setting::set($setting, (string) $new);
+                    if (abs($old - $new) > 1e-9) {
+                        RateEngine::audit($userId, 'source', $setting, $label, $old, $new);
+                    }
+                }
+                Setting::set(RateEngine::SOURCE, 'auto');
+            } else {
+                if ($from === 'auto') {
+                    foreach ($inputs as $key => $in) {
+                        $value = $engine->autoRaw($key);
+                        if ($value !== null && $value > 0) {
+                            $in->forceFill(['raw_per_tola' => $value, 'updated_by' => $userId])->save();
+                        }
+                    }
+                }
+                Setting::set(RateEngine::SOURCE, 'manual');
+            }
+            if ($from !== $to) {
+                RateEngine::audit($userId, 'source', 'rates_source', 'Rates source', $from, $to);
+            }
+        });
+        RateEngine::forget();
+
+        return ['from' => $from, 'to' => $to, 'adjust_gold' => RateEngine::adjust('gold'), 'adjust_silver' => RateEngine::adjust('silver')];
+    }
     /** Puts the older board and premiums back in charge (the central tables keep their data). */
     public static function release(): int
     {

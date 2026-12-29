@@ -82,3 +82,19 @@ Artisan::command('rates:upgrade-board', function () {
     $this->info('Live Rates board filled in where it was empty: Rawa '.($r['rawa'] ?? 'kept').', Tezabi '.($r['tezabi'] ?? 'kept').', gold size premiums set: '.$r['gold_sizes'].', silver packing premium: '.($r['silver_pack'] ?? 'kept').'.');
     $this->line(app(\App\Services\ProductPricing::class)->repriceAll().' live-rate product prices updated.');
 })->purpose('Add the Rawa and Tezabi raw rates and the per-size premiums to the Live Rates board (never overwrites a value that is set)');
+
+Artisan::command('rates:source {mode : auto or manual}', function () {
+    if (! in_array($this->argument('mode'), ['auto', 'manual'], true)) {
+        $this->error('Use auto or manual.');
+
+        return 1;
+    }
+    try {
+        $r = \App\Services\CentralRates::switchSource($this->argument('mode'));
+    } catch (\RuntimeException $e) {
+        $this->error($e->getMessage());
+
+        return 1;
+    }
+    $this->info('Rates source: '.$r['from'].' -> '.$r['to'].' (gold adjustment '.$r['adjust_gold'].'%, silver '.$r['adjust_silver'].'%).');
+})->purpose('Set where the raw rates come from: auto (live market) or manual (as typed)');

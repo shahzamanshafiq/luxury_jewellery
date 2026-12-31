@@ -74,6 +74,7 @@ class PageController extends Controller
 
         return view('pages.reviews', [
             'reviews' => $reviews,
+            'videos' => \App\Models\VideoReview::published()->ordered()->get(),
             'average' => $reviews->isNotEmpty() ? round($reviews->avg('rating'), 1) : null,
             'googleUrl' => filter_var(trim((string) setting('google_review_url')), FILTER_VALIDATE_URL) ?: null,
         ]);

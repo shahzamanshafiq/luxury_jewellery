@@ -31,6 +31,29 @@
         @endif
     </div>
 
+    @if ($videos->isNotEmpty())
+        <section class="cr-videos reveal" aria-labelledby="cr-videos-title">
+            <div class="cr-vhead">
+                <h2 class="display" id="cr-videos-title">Video reviews</h2>
+                <p class="cr-lead">Hear it from our customers, in their own words.</p>
+            </div>
+            <div class="cr-vgrid">
+                @foreach ($videos as $video)
+                    <figure class="cr-video">
+                        <button type="button" class="cr-vplay" data-yt="{{ $video->youtube_id }}" aria-label="Play video review: {{ $video->title }}">
+                            <img src="{{ $video->poster_url }}" alt="{{ $video->title }}" loading="lazy" width="360" height="640">
+                            <span class="cr-vbtn" aria-hidden="true"><svg width="26" height="26" viewBox="0 0 24 24"><path fill="currentColor" d="M8 5v14l11-7z"/></svg></span>
+                        </button>
+                        <figcaption>
+                            <b>{{ $video->title }}</b>
+                            @if ($video->customer_name)<span>{{ $video->customer_name }}</span>@endif
+                            @if ($video->caption)<p>{{ $video->caption }}</p>@endif
+                        </figcaption>
+                    </figure>
+                @endforeach
+            </div>
+        </section>
+    @endif
     @if ($reviews->isEmpty())
         <div class="empty">
             <span class="gem">✦</span>
@@ -78,3 +101,29 @@
     @endif
 </div>
 @endsection
+
+@if ($videos->isNotEmpty())
+    @push('jsonld')
+        {!! \App\Support\Seo::jsonLd($videos->map(fn ($v) => array_filter([
+            '@type' => 'VideoObject',
+            'name' => $v->title,
+            'description' => $v->caption ?: 'A customer review of LAX Jewellers, F-7 Markaz, Islamabad.',
+            'thumbnailUrl' => $v->poster_url,
+            'uploadDate' => ($v->published_on ?? $v->created_at)->toDateString(),
+            'embedUrl' => $v->embed_url,
+        ]))->all()) !!}
+    @endpush
+    @push('scripts')
+    <script>
+        document.querySelectorAll('.cr-vplay').forEach(function (b) {
+            b.addEventListener('click', function () {
+                var f = document.createElement('iframe');
+                f.src = 'https://www.youtube-nocookie.com/embed/' + b.dataset.yt + '?autoplay=1&rel=0&playsinline=1';
+                f.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
+                f.allowFullscreen = true; f.title = b.getAttribute('aria-label'); f.className = 'cr-viframe';
+                b.replaceWith(f);
+            });
+        });
+    </script>
+    @endpush
+@endif

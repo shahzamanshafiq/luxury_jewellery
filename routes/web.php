@@ -176,6 +176,8 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'admin'])->group(fun
 
     Route::resource('customer-reviews', Admin\CustomerReviewController::class)->except(['show']);
     Route::post('customer-reviews/{customer_review}/toggle', [Admin\CustomerReviewController::class, 'toggle'])->name('customer-reviews.toggle');
+    Route::resource('video-reviews', Admin\VideoReviewController::class)->only(['index', 'store', 'destroy']);
+    Route::post('video-reviews/{video_review}/toggle', [Admin\VideoReviewController::class, 'toggle'])->name('video-reviews.toggle');
 
     Route::get('diamond-rates', [Admin\DiamondRateController::class, 'edit'])->name('diamond-rates');
     Route::post('diamond-rates', [Admin\DiamondRateController::class, 'update'])->name('diamond-rates.update');

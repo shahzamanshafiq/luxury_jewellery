@@ -14,6 +14,7 @@
         <button type="submit" class="btn-sm ghost">Filter</button>
     </form>
     <span style="display:flex;gap:10px;align-items:center">
+        <a href="{{ route('admin.video-reviews.index') }}" class="btn-sm ghost">Video reviews</a>
         <a href="{{ route('page.reviews') }}" target="_blank" class="btn-sm ghost">View public page</a>
         <a href="{{ route('admin.customer-reviews.create') }}" class="btn-sm">+ Add review</a>
     </span>
